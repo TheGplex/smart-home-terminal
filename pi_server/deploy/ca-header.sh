@@ -13,7 +13,9 @@ if [[ ! -r "$CA" ]]; then
     exit 1
 fi
 
+# Normale String-Literale statt eines Raw-Strings: Ein Raw-String über mehrere
+# Zeilen in #define kann der GCC der ESP32-Toolchain nicht.
 echo '#pragma once'
-echo '#define MQTT_CA_CERT R"PEM('
-cat "$CA"
-echo ')PEM"'
+echo '#define MQTT_CA_CERT \'
+sed -n '/-----BEGIN/,/-----END/p' "$CA" | tr -d '\r' | sed 's/.*/  "&\\n" \\/'
+echo '  ""'
