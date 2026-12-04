@@ -45,6 +45,8 @@ Das Skript richtet ein:
 | Geheimnisse (0640, root:sht)| `/etc/sht/pepper`, `/etc/sht/mqtt_password`|
 | Datenbank                   | `/var/lib/sht/rfid.db`                     |
 | Broker-Konfiguration        | `/etc/mosquitto/conf.d/sht.conf`, `/etc/mosquitto/acl` |
+| eigene CA (nur root)        | `/etc/sht/tls/ca.key`, `/etc/sht/tls/ca.crt` |
+| TLS-Zertifikat des Brokers  | `/etc/mosquitto/certs/server.crt`, `server.key` |
 | Dienst                      | `sht-rfid.service`                         |
 | Admin-Befehl                | `/usr/local/bin/sht-admin`                 |
 
@@ -52,8 +54,31 @@ Es kann nach jedem `git pull` erneut laufen. Pepper, MQTT-Passwort,
 Konfiguration und Datenbank werden dabei nie überschrieben.
 
 **Der Pepper (`/etc/sht/pepper`) darf nie verloren gehen oder sich ändern.**
-Ohne ihn passt keine angelernte Karte mehr. Er gehört in die Sicherung,
-aber nie ins Repository.
+Ohne ihn passt keine angelernte Karte mehr. Dasselbe gilt für die CA
+(`/etc/sht/tls/ca.key` und `ca.crt`): Ohne sie müssen alle Terminals neu
+geflasht werden. Beides gehört in die Sicherung, aber nie ins Repository.
+
+### TLS
+
+| Port | Wer               | Verschlüsselung                     |
+|------|-------------------|-------------------------------------|
+| 8883 | Terminals im WLAN | TLS, Zertifikat der eigenen CA      |
+| 1883 | nur `localhost`   | keine, für den RFID-Dienst und Tests |
+
+Das CA-Zertifikat für die `secrets.h` der Terminals ausgeben:
+
+```bash
+sudo pi_server/deploy/ca-header.sh
+```
+
+Das Server-Zertifikat enthält Hostname, `.local`-Name und die IPv4-Adressen des
+Pi. Ändert sich die IP, neu ausstellen (die CA bleibt, die Terminals müssen
+nicht neu geflasht werden):
+
+```bash
+sudo pi_server/deploy/make-certs.sh --renew
+sudo systemctl restart mosquitto
+```
 
 Der Dienst meldet sich als MQTT-Benutzer `server` mit einem Zufallspasswort an.
 Terminals bekommen eigene Benutzer:
@@ -86,10 +111,11 @@ journalctl -u sht-rfid -f
 ## Ohne Terminal testen
 
 `mosquitto_rr` schickt eine Anfrage und wartet auf die Antwort, wie ein
-Terminal:
+Terminal, hier über TLS:
 
 ```bash
-mosquitto_rr -h localhost -u terminal1 -P 'PASSWORT' \
+sudo cp /etc/sht/tls/ca.crt /tmp/sht-ca.crt
+mosquitto_rr -h localhost -p 8883 --cafile /tmp/sht-ca.crt -u terminal1 -P 'PASSWORT' \
   -t sht/terminal/terminal1/rfid/request -e sht/terminal/terminal1/rfid/response \
   -m '{"req":1,"uid":"04A1B2C3"}'
 ```
@@ -113,5 +139,9 @@ pytest
   Log steht nie eine UID.
 - Der Dienst läuft als eigener Benutzer mit systemd-Härtung und darf nur in
   `/var/lib/sht` schreiben.
-- Noch offen: TLS auf Port 8883, weil die UID derzeit unverschlüsselt durchs
-  WLAN geht.
+- Terminals sprechen nur TLS (Port 8883) mit dem Broker. Klartext auf 1883
+  ist nur lokal auf dem Pi erreichbar.
+- Die Terminals prüfen das Zertifikat gegen die eigene CA, nicht gegen den
+  Hostnamen, weil sie den Broker über die per mDNS aufgelöste IP ansprechen.
+  Schutz bietet, dass nur diese CA vertrauenswürdig ist und ihr Schlüssel nur
+  für root lesbar auf dem Pi liegt.

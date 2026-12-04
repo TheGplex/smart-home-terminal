@@ -64,5 +64,5 @@ wird diesem Mitarbeiter zugeordnet. Das Terminal bekommt `enrolled` zurück.
   Topics. Ein Terminal kann sich also nicht als anderes ausgeben.
 - Die UID wird auf dem Pi sofort mit HMAC-SHA256 und einem geheimen Pepper
   gehasht. In Datenbank und Log steht nie die UID selbst.
-- Die UID geht derzeit unverschlüsselt über das WLAN. TLS auf Port 8883 ist
-  geplant.
+- Terminals verbinden sich nur über TLS auf Port 8883 und vertrauen nur der
+  eigenen CA des Pi. Port 1883 (Klartext) ist nur lokal auf dem Pi erreichbar.
