@@ -3,11 +3,16 @@
 #include <ESPmDNS.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 
 #if __has_include("secrets.h")
 #include "secrets.h"
 #else
 #error "include/secrets.h fehlt: include/secrets.example.h kopieren und ausfuellen"
+#endif
+
+#ifndef MQTT_CA_CERT
+#error "MQTT_CA_CERT fehlt in secrets.h: auf dem Pi 'sudo pi_server/deploy/ca-header.sh' ausfuehren"
 #endif
 
 namespace net {
@@ -16,8 +21,12 @@ namespace {
 
 constexpr unsigned long MQTT_RETRY_MS = 5000;
 constexpr uint32_t MDNS_TIMEOUT_MS = 2000;
+// Ohne Begrenzung wartet der TLS-Handshake bis zu 120 s, wenn der Pi hängt.
+constexpr unsigned long TLS_HANDSHAKE_TIMEOUT_S = 5;
 
-WiFiClient wifiClient;
+// Verbindung nur über TLS. Der Pi muss ein Zertifikat der eigenen CA
+// vorweisen, sonst kommt keine Verbindung zustande.
+WiFiClientSecure wifiClient;
 PubSubClient mqtt(wifiClient);
 MessageHandler handler = nullptr;
 String responseTopic;
@@ -55,10 +64,14 @@ void connectMqtt() {
   String clientId = String("sht-") + MQTT_USER;
   if (mqtt.connect(clientId.c_str(), MQTT_USER, MQTT_PASSWORD)) {
     mqtt.subscribe(responseTopic.c_str(), 1);
-    Serial.printf("MQTT verbunden mit %s (%s).\n", MQTT_HOST, ip.toString().c_str());
+    Serial.printf("MQTT verbunden mit %s (%s), TLS.\n", MQTT_HOST, ip.toString().c_str());
   } else {
-    // 4/5 = Benutzer oder Passwort falsch / nicht berechtigt
-    Serial.printf("MQTT-Verbindung fehlgeschlagen (Status %d).\n", mqtt.state());
+    // -2 = TCP/TLS gescheitert (falsche CA, falscher Port, Pi nicht erreichbar)
+    //  4/5 = Benutzer oder Passwort falsch / nicht berechtigt
+    char err[96] = "";
+    wifiClient.lastError(err, sizeof(err));
+    Serial.printf("MQTT-Verbindung fehlgeschlagen (Status %d%s%s).\n", mqtt.state(),
+                  err[0] ? ", TLS: " : "", err);
   }
 }
 
@@ -71,6 +84,9 @@ void begin(MessageHandler h) {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+  wifiClient.setCACert(MQTT_CA_CERT);
+  wifiClient.setHandshakeTimeout(TLS_HANDSHAKE_TIMEOUT_S);
 
   mqtt.setCallback(onMessage);
   mqtt.setBufferSize(512);
@@ -119,7 +135,7 @@ void printStatus() {
   } else {
     Serial.printf("WLAN:     nicht verbunden (%s)\n", WIFI_SSID);
   }
-  Serial.printf("MQTT:     %s, Broker %s:%d\n", mqtt.connected() ? "verbunden" : "getrennt",
+  Serial.printf("MQTT:     %s, Broker %s:%d (TLS)\n", mqtt.connected() ? "verbunden" : "getrennt",
                 MQTT_HOST, MQTT_PORT);
   Serial.printf("Terminal: %s\n", MQTT_USER);
 }
