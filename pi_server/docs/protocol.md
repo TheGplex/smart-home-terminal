@@ -11,7 +11,9 @@ gleichzeitig die Terminal-ID in den Topics.
 | Terminal → Pi   | `sht/terminal/<id>/rfid/request`       |
 | Pi → Terminal   | `sht/terminal/<id>/rfid/response`      |
 
-QoS 1, nicht retained.
+Nicht retained. Der Pi antwortet mit QoS 1. Die Terminals senden mit QoS 0,
+weil die Bibliothek PubSubClient nur so senden kann. Geht eine Anfrage
+verloren, greift der Timeout.
 
 ### Anfrage
 

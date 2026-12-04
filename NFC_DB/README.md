@@ -1,8 +1,8 @@
-# NFC_DB: RFID-Zugangsprüfung (Vorversion)
+# NFC_DB: RFID-Zugangsprüfung
 
-Liest Karten mit einem RC522 (13,56 MHz, MIFARE/NTAG) und prüft sie gegen eine
-lokale Nutzerdatenbank auf dem ESP32. Später übernimmt der Raspberry Pi die
-Datenbank, und das Terminal fragt ihn über MQTT.
+Liest Karten mit einem RC522 (13,56 MHz, MIFARE/NTAG) und prüft sie per MQTT
+gegen die zentrale Mitarbeiterdatenbank auf dem Raspberry Pi
+(siehe [`pi_server/`](../pi_server)).
 
 ## Verdrahtung
 
@@ -20,6 +20,23 @@ Den RC522 **nur mit 3,3 V** versorgen. IRQ bleibt frei.
 
 Die Pins stehen in `platformio.ini` und lassen sich dort pro Board ändern.
 
+## Zugangsdaten
+
+`include/secrets.example.h` nach `include/secrets.h` kopieren und WLAN sowie
+MQTT-Benutzer eintragen. `secrets.h` ist in `.gitignore` und kommt nie ins
+Repository. Ohne die Datei bricht der Build mit einem Hinweis ab.
+
+Auf dem Pi muss das Terminal angelegt sein:
+
+```bash
+sudo mosquitto_passwd /etc/mosquitto/passwd terminal1
+sudo systemctl restart mosquitto
+sht-admin terminal add terminal1 "Eingang"
+```
+
+`MQTT_HOST` darf ein `.local`-Name sein, er wird per mDNS aufgelöst. Klappt das
+im Netz nicht, die IP des Pi eintragen.
+
 ## Bauen und Flashen
 
 ```
@@ -33,46 +50,57 @@ Beim Start meldet die Firmware die RC522-Version. `0x91` oder `0x92` heißt,
 der Chip antwortet. Bei `0x00` oder `0xFF` stimmt die Verdrahtung nicht.
 Nachbauten melden teils andere Werte und funktionieren trotzdem.
 
-## Bedienung (serielle Konsole, 115200 Baud)
+## Bedienung
 
-| Befehl                  | Wirkung                                         |
-|-------------------------|-------------------------------------------------|
-| `enroll <Name> [Rolle]` | nächste Karte anlernen (Standardrolle `user`, 15 s Zeit) |
-| `cancel`                | Anlernen abbrechen                              |
-| `list`                  | alle Nutzer anzeigen                            |
-| `del <Name>`            | Nutzer löschen                                  |
-| `wipe`                  | alle Nutzer löschen                             |
+Karte auflegen. Die Konsole (115200 Baud) zeigt das Ergebnis:
 
-Jede aufgelegte Karte wird mit `ERLAUBT: Name (Rolle)` oder `ABGELEHNT`
-quittiert. Eine Karte wird erst wieder gelesen, wenn sie entfernt und neu
-aufgelegt wurde.
+| Ausgabe                          | Bedeutung                                   |
+|----------------------------------|---------------------------------------------|
+| `ERLAUBT: Gabriel B. (admin)`    | Karte gültig                                |
+| `ANGELERNT: Karte gehoert jetzt ...` | Karte wurde dem vorgemerkten Mitarbeiter zugeordnet |
+| `ABGELEHNT (unknown_card)`       | unbekannt, gesperrt oder Mitarbeiter inaktiv |
+| `ABGELEHNT: keine Antwort vom Pi`| Pi antwortet nicht innerhalb von 3 s        |
+| `ABGELEHNT: keine Verbindung zum Pi` | keine WLAN- oder MQTT-Verbindung        |
+
+Mitarbeiter anlegen, Karten anlernen und sperren läuft auf dem Pi:
+
+```bash
+sht-admin employee add Gabriel Bolena --role admin
+sht-admin enroll --employee 1 --terminal terminal1   # dann Karte am Terminal auflegen
+sht-admin log
+```
+
+Konsolenbefehle zur Diagnose:
+
+| Befehl   | Wirkung                              |
+|----------|--------------------------------------|
+| `status` | WLAN (inkl. Signalstärke), MQTT, Reader |
+| `reader` | RC522 prüfen und neu starten         |
+| `help`   | Hilfe                                |
 
 ## Aufbau
 
 | Datei             | Aufgabe                                              |
 |-------------------|------------------------------------------------------|
-| `src/card_reader` | RC522 ansteuern, UIDs liefern                        |
-| `src/user_db`     | Nutzerdatenbank auf LittleFS, Hashing, Prüfung       |
-| `src/main.cpp`    | Ablauf und serielle Befehle                          |
+| `src/card_reader` | RC522 ansteuern, UIDs liefern, Selbstheilung         |
+| `src/net`         | WLAN und MQTT, automatischer Wiederaufbau            |
+| `src/remote_auth` | Anfrage an den Pi, Antwort zuordnen, Timeout         |
+| `src/main.cpp`    | Ablauf und Konsolenbefehle                           |
 
-`user_db::verify()` ist die einzige Stelle, die beim Umstieg auf MQTT ersetzt
-wird. Reader und Ablauf bleiben gleich.
+Das Protokoll steht in [`pi_server/docs/protocol.md`](../pi_server/docs/protocol.md).
+Die frühere lokale Datenbank auf LittleFS ist in der Git-Historie erhalten.
 
 ## Sicherheit
 
-- Gespeichert wird `SHA-256(Salt || UID)`, nie die UID im Klartext. Der Salt
-  wird beim ersten Start zufällig erzeugt und bleibt auf dem Gerät.
-- Die Datenbank wird über eine Temporärdatei geschrieben, damit ein Stromausfall
-  sie nicht zerstört.
-- **Grenze:** Die UID ist kein Geheimnis. Bei MIFARE Classic und einfachen Tags
-  lässt sie sich auslesen und auf eine andere Karte kopieren. Der Hash schützt
-  die gespeicherten Daten, nicht vor geklonten Karten. Echten Schutz gibt nur
-  Challenge-Response (z. B. MIFARE DESFire oder NTAG mit Passwort), dafür
-  braucht es einen passenden Reader wie den PN532.
-- Die Konsole hat keine Anmeldung. Wer USB-Zugriff hat, kann Nutzer anlegen.
-  In der Endversion übernimmt die Verwaltung der Pi.
-
-## Nächste Schritte
-
-- Datenbank auf den Raspberry Pi verlegen, Prüfung über MQTT
-- Ergebnis auf dem Display statt auf der Konsole anzeigen
+- Das Terminal speichert keine Nutzer und keine Karten. Entschieden wird
+  nur auf dem Pi, wo die UID sofort mit HMAC-SHA256 gehasht wird.
+- Ohne Verbindung zum Pi wird jede Karte abgelehnt (fail closed).
+- Jedes Terminal hat einen eigenen MQTT-Benutzer und darf per ACL nur seine
+  eigenen Topics nutzen.
+- **Grenzen:** Die UID geht derzeit unverschlüsselt durchs WLAN, TLS folgt.
+  Außerdem ist die UID kein Geheimnis: Bei MIFARE Classic lässt sie sich auf
+  eine andere Karte kopieren. Echten Schutz gegen geklonte Karten gibt nur
+  Challenge-Response (z. B. DESFire mit einem PN532).
+- Wer das Terminal in der Hand hat, kann WLAN- und MQTT-Passwort aus dem Flash
+  lesen. Ein gestohlenes Terminal wird deshalb auf dem Pi gesperrt
+  (`sht-admin terminal disable terminal1`, MQTT-Benutzer löschen).
