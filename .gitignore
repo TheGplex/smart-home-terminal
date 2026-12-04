@@ -6,3 +6,9 @@ desktop.ini
 # Editor
 *.swp
 *~
+
+# Zugangsdaten nie committen
+passwd
+*.pem
+*.key
+.env

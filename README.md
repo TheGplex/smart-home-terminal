@@ -11,8 +11,9 @@ verwaltet über MQTT die Nutzer und Sensordaten.
 | Ordner    | Inhalt                                                        |
 |-----------|---------------------------------------------------------------|
 | `NFC_DB/` | RFID-Zugangsprüfung (RC522) mit lokaler Nutzerdatenbank, Vorversion |
+| `pi_server/` | Zentrale auf dem Raspberry Pi: MQTT-Broker, später Datenbank und Telefonie |
 
-Weitere Bausteine (Display/UI, MQTT, Audio/SIP, Pi-Dienste) folgen als eigene Ordner.
+Weitere Bausteine (Display/UI, Audio/SIP) folgen als eigene Ordner.
 
 ## Entwicklung
 
