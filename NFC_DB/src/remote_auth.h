@@ -22,9 +22,10 @@ struct Result {
   String name;
   String role;
   String reason;
+  String session;  // bei Granted: "login" oder "logout"
 };
 
-// Für net::begin(): verarbeitet Antworten vom Pi.
+// Verarbeitet Antworten auf sht/terminal/<id>/rfid/response.
 void onMessage(const char* topic, const uint8_t* payload, unsigned int len);
 
 // Schickt die UID an den Pi und wartet höchstens 3 s auf die Antwort.

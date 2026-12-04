@@ -70,7 +70,8 @@ Karte auflegen. Die Konsole (115200 Baud) zeigt das Ergebnis:
 
 | Ausgabe                          | Bedeutung                                   |
 |----------------------------------|---------------------------------------------|
-| `ERLAUBT: Gabriel B. (admin)`    | Karte gültig                                |
+| `ANGEMELDET: Willkommen, Gabriel B. (admin)` | Karte gültig, jetzt an diesem Terminal angemeldet |
+| `ABGEMELDET: Auf Wiedersehen, Gabriel B.` | dieselbe Karte erneut aufgelegt          |
 | `ANGELERNT: Karte gehoert jetzt ...` | Karte wurde dem vorgemerkten Mitarbeiter zugeordnet |
 | `ABGELEHNT (unknown_card)`       | unbekannt, gesperrt oder Mitarbeiter inaktiv |
 | `ABGELEHNT: keine Antwort vom Pi`| Pi antwortet nicht innerhalb von 3 s        |
@@ -92,6 +93,8 @@ Konsolenbefehle zur Diagnose:
 | Befehl   | Wirkung                              |
 |----------|--------------------------------------|
 | `status` | WLAN (inkl. Signalstärke), MQTT, Reader |
+| `anwesend` | alle Mitarbeiter: wo angemeldet oder offline |
+| `abmelden ID` | Person an diesem Terminal abmelden (ID aus `anwesend`) |
 | `reader` | RC522 prüfen und neu starten         |
 | `help`   | Hilfe                                |
 
@@ -101,7 +104,8 @@ Konsolenbefehle zur Diagnose:
 |-------------------|------------------------------------------------------|
 | `src/card_reader` | RC522 ansteuern, UIDs liefern, Selbstheilung         |
 | `src/net`         | WLAN und MQTT über TLS, automatischer Wiederaufbau   |
-| `src/remote_auth` | Anfrage an den Pi, Antwort zuordnen, Timeout         |
+| `src/remote_auth` | Kartenprüfung beim Pi, Antwort zuordnen, Timeout     |
+| `src/presence`    | Anwesenheitsliste vom Pi, Abmelden über das Terminal |
 | `src/main.cpp`    | Ablauf und Konsolenbefehle                           |
 
 Das Protokoll steht in [`pi_server/docs/protocol.md`](../pi_server/docs/protocol.md).

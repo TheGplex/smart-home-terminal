@@ -84,6 +84,7 @@ void connectMqtt() {
   String clientId = String("sht-") + MQTT_USER;
   if (mqtt.connect(clientId.c_str(), MQTT_USER, MQTT_PASSWORD)) {
     mqtt.subscribe(responseTopic.c_str(), 1);
+    mqtt.subscribe("sht/presence", 1);
     Serial.printf("MQTT verbunden mit %s (%s), TLS.\n", MQTT_HOST, ip.toString().c_str());
   } else {
     // -2 = TCP/TLS gescheitert (falsche CA, falscher Port, Pi nicht erreichbar)
@@ -99,7 +100,8 @@ void connectMqtt() {
 
 void begin(MessageHandler h) {
   handler = h;
-  responseTopic = String("sht/terminal/") + MQTT_USER + "/rfid/response";
+  // Alle Antworten an dieses Terminal (rfid, session, ...)
+  responseTopic = String("sht/terminal/") + MQTT_USER + "/+/response";
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -109,7 +111,8 @@ void begin(MessageHandler h) {
   wifiClient.setHandshakeTimeout(TLS_HANDSHAKE_TIMEOUT_S);
 
   mqtt.setCallback(onMessage);
-  mqtt.setBufferSize(512);
+  // Die Anwesenheitsliste enthält alle Mitarbeiter, daher großzügig.
+  mqtt.setBufferSize(4096);
   mqtt.setKeepAlive(15);
 }
 

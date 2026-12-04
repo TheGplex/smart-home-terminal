@@ -8,7 +8,8 @@ namespace net {
 
 using MessageHandler = void (*)(const char* topic, const uint8_t* payload, unsigned int len);
 
-// Startet das WLAN. handler bekommt alle Nachrichten auf dem Antwort-Topic.
+// Startet das WLAN. handler bekommt alle Antworten an dieses Terminal
+// (sht/terminal/<id>/+/response) und die Anwesenheit (sht/presence).
 void begin(MessageHandler handler);
 
 // Muss regelmäßig aufgerufen werden: hält die Verbindungen und verarbeitet

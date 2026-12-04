@@ -37,12 +37,13 @@ void onMessage(const char* topic, const uint8_t* payload, unsigned int len) {
   answer.name = doc["name"] | "";
   answer.role = doc["role"] | "";
   answer.reason = doc["reason"] | "";
+  answer.session = doc["session"] | "";
   answered = true;
 }
 
 Result check(const card_reader::Uid& uid) {
   if (!net::connected()) {
-    return {Status::Offline, "", "", ""};
+    return {Status::Offline, "", "", "", ""};
   }
 
   waitingFor = nextReq++;
@@ -58,7 +59,7 @@ Result check(const card_reader::Uid& uid) {
   String topic = String("sht/terminal/") + net::terminalId() + "/rfid/request";
   if (!net::publish(topic.c_str(), payload)) {
     waitingFor = 0;
-    return {Status::Offline, "", "", ""};
+    return {Status::Offline, "", "", "", ""};
   }
 
   unsigned long start = millis();
@@ -68,7 +69,7 @@ Result check(const card_reader::Uid& uid) {
   }
   waitingFor = 0;
 
-  if (!answered) return {Status::Timeout, "", "", ""};
+  if (!answered) return {Status::Timeout, "", "", "", ""};
   return answer;
 }
 
