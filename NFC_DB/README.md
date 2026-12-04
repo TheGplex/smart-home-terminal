@@ -12,13 +12,13 @@ Power the RC522 **with 3.3 V only**. IRQ stays unconnected.
 |----------|---------------------|----------------------|
 | 3.3V     | 3V3                 | 3V3                  |
 | GND      | GND                 | GND                  |
-| SDA (SS) | GPIO5               | GPIO10               |
+| SDA (SS) | GPIO5               | GPIO15               |
 | SCK      | GPIO18              | GPIO12               |
 | MOSI     | GPIO23              | GPIO11               |
 | MISO     | GPIO19              | GPIO13               |
-| RST      | GPIO22              | GPIO9                |
+| RST      | GPIO22              | GPIO16               |
 
-The pins are defined in `platformio.ini` and can be changed there per board.
+The pins are defined in `platformio.ini` and follow [`docs/hardware.md`](../docs/hardware.md).
 
 ## Credentials
 

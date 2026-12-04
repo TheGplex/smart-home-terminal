@@ -16,6 +16,8 @@ voice connections and manages users and sensor data over MQTT.
 
 Further components (audio/SIP) will follow in their own folders.
 
+Parts, power and pin assignments: [`docs/hardware.md`](docs/hardware.md).
+
 ## Development
 
 The firmware projects are PlatformIO projects. Open the respective folder

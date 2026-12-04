@@ -48,7 +48,9 @@ A first name is enough, e.g. `online Mia`.
 
 ## Wiring
 
-Same in the simulator (`diagram.json`) and on the real LOLIN32:
+Same in the simulator (`diagram.json`) and on the real LOLIN32. The
+ESP32-S3 pins (environment `esp32s3`) are listed in
+[`docs/hardware.md`](../docs/hardware.md).
 
 | Display (ILI9341) | ESP32  |   | Encoder (KY-040) | ESP32 |
 |-------------------|--------|---|------------------|-------|
