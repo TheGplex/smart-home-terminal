@@ -60,6 +60,23 @@ void readConsole() {
   }
 }
 
+void onCall(const char* target) {
+  Serial.print("Anruf an ");
+  Serial.print(target);
+  Serial.println(" (Demo, SIP folgt)");
+}
+
+void onHangup() {
+  Serial.println("Aufgelegt");
+}
+
+void onBrightness(uint8_t percent) {
+  // Am echten Board später PWM auf den Beleuchtungs-Pin des Displays.
+  Serial.print("Helligkeit ");
+  Serial.print(percent);
+  Serial.println(" %");
+}
+
 }  // namespace
 
 void setup() {
@@ -67,6 +84,13 @@ void setup() {
   hal::begin();
   ui::begin();
   ui::setStatus("terminal1  |  Demo");
+  ui::setInfo(ui::Info::Terminal, "terminal1");
+  ui::setInfo(ui::Info::Wlan, "Demo (Simulator)");
+  ui::setInfo(ui::Info::Mqtt, "nicht verbunden");
+  ui::setInfo(ui::Info::Reader, "nicht verbunden");
+  ui::onCall(onCall);
+  ui::onHangup(onHangup);
+  ui::onBrightness(onBrightness);
   Serial.println("terminal_ui bereit. Befehle: ok <Name> | neu <Name> | nein | offline");
 }
 
