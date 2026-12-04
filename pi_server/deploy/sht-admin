@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Admin-Kommandozeile als Benutzer sht ausführen, dem die Datenbank gehört.
+# Beispiel: sht-admin employee list
+exec sudo -u sht env SHT_CONFIG=/etc/sht/rfid_service.toml \
+    /opt/sht/venv/bin/python -m rfid_service.manage "$@"

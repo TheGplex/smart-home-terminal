@@ -5,8 +5,8 @@ Läuft auf einem Raspberry Pi 400 mit Raspberry Pi OS Lite (64-bit).
 | Dienst    | Aufgabe                                      | Stand       |
 |-----------|----------------------------------------------|-------------|
 | Mosquitto | MQTT-Broker zwischen Terminals und Pi        | läuft       |
-| SQLite    | zentrale Mitarbeiter- und Kartendatenbank    | geplant     |
-| Python    | beantwortet RFID-Anfragen der Terminals      | geplant     |
+| SQLite    | zentrale Mitarbeiter- und Kartendatenbank    | läuft       |
+| Python    | beantwortet RFID-Anfragen der Terminals (`sht-rfid`) | läuft |
 | Asterisk  | SIP-Telefonie zwischen den Terminals         | geplant     |
 
 ## Netzwerk
@@ -25,41 +25,93 @@ Die Geräte erreichen sich gegenseitig (keine Client Isolation). Ein Gespräch
 mit G.711 braucht etwa 87 kbit/s pro Richtung. Noch offen: Messung während
 des Unterrichts und Freigabe durch die Schul-IT.
 
-## Mosquitto einrichten
+## Installation
+
+Repository auf den Pi klonen und das Installationsskript ausführen:
 
 ```bash
-sudo apt install -y mosquitto mosquitto-clients
+git clone https://github.com/TheGplex/smart-home-terminal.git
+cd smart-home-terminal
+sudo pi_server/deploy/install.sh
+```
 
-# Benutzer anlegen (-c nur beim ersten Mal, legt die Datei neu an)
-sudo mosquitto_passwd -c /etc/mosquitto/passwd server
+Das Skript richtet ein:
+
+| Was                         | Wo                                         |
+|-----------------------------|--------------------------------------------|
+| Systembenutzer ohne Login   | `sht`                                      |
+| Python-Umgebung             | `/opt/sht/venv`                            |
+| Konfiguration               | `/etc/sht/rfid_service.toml`               |
+| Geheimnisse (0640, root:sht)| `/etc/sht/pepper`, `/etc/sht/mqtt_password`|
+| Datenbank                   | `/var/lib/sht/rfid.db`                     |
+| Broker-Konfiguration        | `/etc/mosquitto/conf.d/sht.conf`, `/etc/mosquitto/acl` |
+| Dienst                      | `sht-rfid.service`                         |
+| Admin-Befehl                | `/usr/local/bin/sht-admin`                 |
+
+Es kann nach jedem `git pull` erneut laufen. Pepper, MQTT-Passwort,
+Konfiguration und Datenbank werden dabei nie überschrieben.
+
+**Der Pepper (`/etc/sht/pepper`) darf nie verloren gehen oder sich ändern.**
+Ohne ihn passt keine angelernte Karte mehr. Er gehört in die Sicherung,
+aber nie ins Repository.
+
+Der Dienst meldet sich als MQTT-Benutzer `server` mit einem Zufallspasswort an.
+Terminals bekommen eigene Benutzer:
+
+```bash
 sudo mosquitto_passwd /etc/mosquitto/passwd terminal1
-sudo chown mosquitto: /etc/mosquitto/passwd
-sudo chmod 0700 /etc/mosquitto/passwd
-
-sudo cp mosquitto/sht.conf /etc/mosquitto/conf.d/sht.conf
-sudo systemctl enable mosquitto
 sudo systemctl restart mosquitto
+sht-admin terminal add terminal1 "Eingang" --location "Raum 214"
 ```
 
-Jedes Terminal bekommt einen eigenen Benutzer (`terminal1`, `terminal2`, ...),
-damit sich ein einzelnes Gerät sperren lässt.
-
-### Test
+## Verwaltung
 
 ```bash
-# Fenster 1
-mosquitto_sub -h localhost -u server -t 'test/#' -v
-# Fenster 2
-mosquitto_pub -h localhost -u terminal1 -t test/hallo -m "hallo"
-# muss abgelehnt werden:
-mosquitto_pub -h localhost -t test/hallo -m "ohne login"
+sht-admin employee add Gabriel Bolena --role admin
+sht-admin employee list
+sht-admin enroll --employee 1 --terminal terminal1   # nächste Karte dort zuordnen
+sht-admin card list
+sht-admin card block 3                                # verlorene Karte sperren
+sht-admin employee disable 2                          # Mitarbeiter sperren
+sht-admin log                                         # letzte Zugriffe
 ```
 
-`-P` weglassen, dann wird das Passwort abgefragt und landet nicht in der
-Shell-History.
+Dienst und Logs:
+
+```bash
+systemctl status sht-rfid
+journalctl -u sht-rfid -f
+```
+
+## Ohne Terminal testen
+
+`mosquitto_rr` schickt eine Anfrage und wartet auf die Antwort, wie ein
+Terminal:
+
+```bash
+mosquitto_rr -h localhost -u terminal1 \
+  -t sht/terminal/terminal1/rfid/request -e sht/terminal/terminal1/rfid/response \
+  -m '{"req":1,"uid":"04A1B2C3"}'
+```
+
+Das Protokoll steht in [`docs/protocol.md`](docs/protocol.md).
+
+## Entwicklung
+
+```bash
+cd pi_server
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+pytest
+```
 
 ## Sicherheit
 
 - Passwörter und die Datei `passwd` kommen **nicht** ins Repository.
-- Noch offen: TLS auf Port 8883 und Topic-Rechte (ACL), damit ein Terminal
-  nur seine eigenen Topics nutzen kann.
+- Jedes Terminal darf per ACL nur seine eigenen Topics nutzen.
+- Karten-UIDs werden mit HMAC-SHA256 und dem Pepper gehasht, in Datenbank und
+  Log steht nie eine UID.
+- Der Dienst läuft als eigener Benutzer mit systemd-Härtung und darf nur in
+  `/var/lib/sht` schreiben.
+- Noch offen: TLS auf Port 8883, weil die UID derzeit unverschlüsselt durchs
+  WLAN geht.

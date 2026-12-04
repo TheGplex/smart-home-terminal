@@ -1,0 +1,17 @@
+# Konfiguration des RFID-Dienstes
+# Ziel auf dem Pi: /etc/sht/rfid_service.toml
+#
+# Geheimnisse stehen in eigenen Dateien (Rechte 0640, Gruppe sht),
+# nicht hier.
+
+[mqtt]
+host = "localhost"
+port = 1883
+username = "server"
+password_file = "/etc/sht/mqtt_password"
+
+[database]
+path = "/var/lib/sht/rfid.db"
+# HMAC-Schlüssel für die Karten-UIDs. NIE ändern oder löschen:
+# Alle angelernten Karten werden sonst ungültig.
+pepper_file = "/etc/sht/pepper"
