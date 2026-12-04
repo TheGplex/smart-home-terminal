@@ -1,5 +1,9 @@
 #include "ui.h"
 
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
 #include <lvgl.h>
 
 #include "hal.h"
@@ -10,6 +14,9 @@ namespace {
 
 constexpr uint32_t RESULT_SHOW_MS = 3000;
 constexpr uint32_t SCREEN_ANIM_MS = 150;
+constexpr size_t MAX_PEOPLE = 32;
+constexpr intptr_t BACK_ID = -1;  // Kennung des "Zurueck"-Eintrags in Listen
+constexpr intptr_t NONE_ID = 0;   // nichts fokussiert (Mitarbeiter-IDs sind > 0)
 
 // ---------- Farben ----------
 
@@ -20,6 +27,35 @@ const lv_color_t MUTED = lv_color_hex(0x8A97A3);
 const lv_color_t OK_GREEN = lv_color_hex(0x1E8E3E);
 const lv_color_t DENY_RED = lv_color_hex(0xC5221F);
 const lv_color_t WARN_GREY = lv_color_hex(0x5F6368);
+const lv_color_t ONLINE = lv_color_hex(0x1E8E3E);
+const lv_color_t OFFLINE = lv_color_hex(0x9AA0A6);
+
+// ---------- Daten ----------
+
+struct StoredPerson {
+  int id;
+  char name[24];
+  bool online;
+  bool here;
+  char place[24];
+};
+
+StoredPerson people[MAX_PEOPLE];
+size_t peopleCount = 0;
+int selectedId = 0;  // Person auf Personen-, Anruf- und Sprachnachricht-Seite
+
+CallHandler callHandler = nullptr;
+HangupHandler hangupHandler = nullptr;
+VoiceHandler voiceHandler = nullptr;
+LogoutHandler logoutHandler = nullptr;
+BrightnessHandler brightnessHandler = nullptr;
+
+const StoredPerson* findPerson(int id) {
+  for (size_t i = 0; i < peopleCount; i++) {
+    if (people[i].id == id) return &people[i];
+  }
+  return nullptr;
+}
 
 // ---------- Bildschirme ----------
 
@@ -30,22 +66,25 @@ struct Screen {
   lv_group_t* group = nullptr;
 };
 
-Screen home, status, settings, contacts, call;
-
+Screen home, contacts, person, call, voice, logoutScr, status, settings;
 lv_indev_t* encoder = nullptr;
-
-CallHandler callHandler = nullptr;
-HangupHandler hangupHandler = nullptr;
-BrightnessHandler brightnessHandler = nullptr;
 
 // Startseite
 lv_obj_t* statusLabel;
-// Status-Seite
-lv_obj_t* infoValues[4];
-// Einstellungen
-lv_obj_t* brightnessValue;
-// Anruf
+lv_obj_t* hereLabel;
+// Kontakte, Abmelden
+lv_obj_t* contactList;
+lv_obj_t* logoutList;
+// Personenseite
+lv_obj_t* personName;
+lv_obj_t* personState;
+lv_obj_t* personButtons;
+// Anruf, Sprachnachricht
 lv_obj_t* callName;
+lv_obj_t* voiceName;
+// Status, Einstellungen
+lv_obj_t* infoValues[4];
+lv_obj_t* brightnessValue;
 // Ergebnis-Overlay
 lv_obj_t* overlay;
 lv_obj_t* overlayIcon;
@@ -53,25 +92,14 @@ lv_obj_t* overlayTitle;
 lv_obj_t* overlayText;
 lv_timer_t* hideTimer;
 
-// Demo-Kontakte, bis die Liste vom Pi kommt
-struct Contact {
-  const char* id;
-  const char* label;
-};
-const Contact CONTACTS[] = {
-    {"zentrale", "Zentrale"},
-    {"terminal2", "Buero"},
-    {"terminal3", "Werkstatt"},
-};
-
-// ---------- Hilfsfunktionen ----------
-
 lv_indev_t* findEncoder() {
   for (lv_indev_t* i = lv_indev_get_next(nullptr); i; i = lv_indev_get_next(i)) {
     if (lv_indev_get_type(i) == LV_INDEV_TYPE_ENCODER) return i;
   }
   return nullptr;
 }
+
+bool isActive(const Screen& s) { return lv_scr_act() == s.obj; }
 
 void show(Screen& s, bool back = false) {
   if (encoder) lv_indev_set_group(encoder, s.group);
@@ -87,18 +115,27 @@ lv_obj_t* makeLabel(lv_obj_t* parent, const char* text, const lv_font_t* font, l
   return label;
 }
 
-// Legt einen leeren Bildschirm mit Titel an. Alle danach erzeugten
-// Bedienelemente landen in dessen Encoder-Gruppe.
-Screen makeScreen(const char* title) {
-  Screen s;
+// Einzeilig mit fester Breite; zu lange Texte enden mit "...". LONG_DOT
+// kürzt nur bei begrenzter Höhe, sonst bricht LVGL um.
+void makeSingleLine(lv_obj_t* label, lv_coord_t width) {
+  lv_obj_set_width(label, width);
+  lv_obj_set_height(label, lv_font_get_line_height(lv_obj_get_style_text_font(label, 0)));
+  lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+}
+
+// Leerer Bildschirm mit Titel. Alle danach erzeugten Bedienelemente landen in
+// dessen Encoder-Gruppe. Liefert den Titel, falls er sich ändern soll.
+lv_obj_t* makeScreen(Screen& s, const char* title) {
   s.group = lv_group_create();
   lv_group_set_default(s.group);
   s.obj = lv_obj_create(nullptr);
   lv_obj_set_style_bg_color(s.obj, BG, 0);
   lv_obj_clear_flag(s.obj, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_t* t = makeLabel(s.obj, title, &lv_font_montserrat_20, TEXT);
+  makeSingleLine(t, 230);
+  lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 10);
-  return s;
+  return t;
 }
 
 lv_obj_t* makePanel(lv_obj_t* parent, lv_coord_t h, lv_coord_t y) {
@@ -122,25 +159,117 @@ lv_obj_t* makeButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb, lv_co
   return btn;
 }
 
+lv_obj_t* makeList(lv_obj_t* parent, lv_coord_t h) {
+  lv_obj_t* list = lv_list_create(parent);
+  lv_obj_set_size(list, 220, h);
+  lv_obj_align(list, LV_ALIGN_BOTTOM_MID, 0, -6);
+  return list;
+}
+
+// Listeneintrag mit Kennung in user_data. Zu lange Texte laufen als Lauftext.
+lv_obj_t* addListButton(lv_obj_t* list, const char* icon, const char* text, intptr_t id,
+                        lv_event_cb_t cb) {
+  lv_obj_t* b = lv_list_add_btn(list, icon, text);
+  lv_obj_set_user_data(b, reinterpret_cast<void*>(id));
+  lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, reinterpret_cast<void*>(id));
+  return b;
+}
+
+intptr_t eventId(lv_event_t* e) {
+  return reinterpret_cast<intptr_t>(lv_event_get_user_data(e));
+}
+
+// Fokus nach dem Neuaufbau einer Liste wieder auf denselben Eintrag setzen.
+intptr_t focusedId(lv_group_t* g) {
+  lv_obj_t* f = lv_group_get_focused(g);
+  return f ? reinterpret_cast<intptr_t>(lv_obj_get_user_data(f)) : NONE_ID;
+}
+
+// Sucht den Eintrag mit dieser Kennung. Gibt es ihn nicht mehr (oder war
+// nichts fokussiert), bekommt der erste Eintrag nach "Zurueck" den Fokus.
+void refocus(lv_obj_t* list, intptr_t id) {
+  lv_obj_t* first = nullptr;
+  uint32_t n = lv_obj_get_child_cnt(list);
+  for (uint32_t i = 0; i < n; i++) {
+    lv_obj_t* c = lv_obj_get_child(list, i);
+    if (lv_obj_get_group(c) == nullptr) continue;  // reine Textzeile
+    intptr_t cid = reinterpret_cast<intptr_t>(lv_obj_get_user_data(c));
+    if (id != NONE_ID && cid == id) {
+      lv_group_focus_obj(c);
+      return;
+    }
+    if (first == nullptr && cid != BACK_ID) first = c;
+  }
+  if (first) lv_group_focus_obj(first);
+}
+
 // ---------- Ereignisse ----------
 
 void goHome(lv_event_t*) { show(home, true); }
+void goContacts(lv_event_t*) { show(contacts, true); }
 
 void onHomeMenu(lv_event_t* e) {
   Screen* target = static_cast<Screen*>(lv_event_get_user_data(e));
+  // Frisch geöffnete Listen starten beim ersten Eintrag, nicht bei "Zurueck".
+  if (target == &contacts) refocus(contactList, NONE_ID);
+  if (target == &logoutScr) refocus(logoutList, NONE_ID);
   show(*target);
 }
 
-void onContact(lv_event_t* e) {
-  const Contact* c = static_cast<const Contact*>(lv_event_get_user_data(e));
-  lv_label_set_text(callName, c->label);
+void refreshPerson();
+
+void onContactClicked(lv_event_t* e) {
+  intptr_t id = eventId(e);
+  if (id == BACK_ID) {
+    show(home, true);
+    return;
+  }
+  selectedId = static_cast<int>(id);
+  refreshPerson();
+  show(person);
+}
+
+void onCallClicked(lv_event_t*) {
+  const StoredPerson* p = findPerson(selectedId);
+  lv_label_set_text(callName, p ? p->name : "");
   show(call);
-  if (callHandler) callHandler(c->id);
+  if (callHandler) callHandler(selectedId);
 }
 
 void onHangupClicked(lv_event_t*) {
   if (hangupHandler) hangupHandler();
+  show(person, true);
+}
+
+void onVoiceClicked(lv_event_t*) {
+  const StoredPerson* p = findPerson(selectedId);
+  lv_label_set_text(voiceName, p ? p->name : "");
+  show(voice);
+  if (voiceHandler) voiceHandler(selectedId, VoiceAction::Start);
+}
+
+void onVoiceSend(lv_event_t*) {
+  if (voiceHandler) voiceHandler(selectedId, VoiceAction::Send);
+  const StoredPerson* p = findPerson(selectedId);
   show(contacts, true);
+  showResult(Result::MessageSent, p ? p->name : nullptr);
+}
+
+void onVoiceCancel(lv_event_t*) {
+  if (voiceHandler) voiceHandler(selectedId, VoiceAction::Cancel);
+  show(person, true);
+}
+
+void onLogoutClicked(lv_event_t* e) {
+  intptr_t id = eventId(e);
+  if (id == BACK_ID) {
+    show(home, true);
+    return;
+  }
+  // Das Ergebnis (Auf Wiedersehen) meldet die Firmware nach der Bestätigung
+  // durch den Pi über showResult().
+  if (logoutHandler) logoutHandler(static_cast<int>(id));
+  show(home, true);
 }
 
 void onBrightnessChanged(lv_event_t* e) {
@@ -155,35 +284,175 @@ void hideOverlay(lv_timer_t*) {
   lv_timer_pause(hideTimer);
 }
 
+// ---------- Inhalte aus der Anwesenheitsliste ----------
+
+void refreshHome() {
+  char buf[96] = "";
+  size_t len = 0;
+  for (size_t i = 0; i < peopleCount; i++) {
+    if (!people[i].here) continue;
+    len += snprintf(buf + len, sizeof(buf) - len, "%s%s", len ? ", " : "", people[i].name);
+    if (len >= sizeof(buf)) break;
+  }
+  if (len == 0) {
+    lv_label_set_text(hereLabel, "Niemand angemeldet");
+  } else {
+    lv_label_set_text_fmt(hereLabel, "Hier: %s", buf);
+  }
+}
+
+void refreshContacts() {
+  intptr_t keep = focusedId(contacts.group);
+  lv_group_set_default(contacts.group);
+  lv_obj_clean(contactList);
+
+  addListButton(contactList, LV_SYMBOL_LEFT, "Zurueck", BACK_ID, onContactClicked);
+  for (size_t i = 0; i < peopleCount; i++) {
+    const StoredPerson& p = people[i];
+    if (p.here) continue;  // sich selbst / Leute hier ruft man nicht an
+    lv_obj_t* b = addListButton(contactList, p.online ? LV_SYMBOL_CALL : LV_SYMBOL_ENVELOPE,
+                                p.name, p.id, onContactClicked);
+    lv_obj_t* icon = lv_obj_get_child(b, 0);
+    lv_obj_set_style_text_color(icon, p.online ? ONLINE : OFFLINE, 0);
+  }
+  refocus(contactList, keep);
+}
+
+void refreshLogout() {
+  intptr_t keep = focusedId(logoutScr.group);
+  lv_group_set_default(logoutScr.group);
+  lv_obj_clean(logoutList);
+
+  addListButton(logoutList, LV_SYMBOL_LEFT, "Zurueck", BACK_ID, onLogoutClicked);
+  size_t here = 0;
+  for (size_t i = 0; i < peopleCount; i++) {
+    if (!people[i].here) continue;
+    addListButton(logoutList, LV_SYMBOL_POWER, people[i].name, people[i].id, onLogoutClicked);
+    here++;
+  }
+  if (here == 0) lv_list_add_text(logoutList, "Niemand angemeldet");
+  refocus(logoutList, keep);
+}
+
+// Personenseite: Status und Schaltflächen passend zu online/offline.
+void refreshPerson() {
+  const StoredPerson* p = findPerson(selectedId);
+  if (p == nullptr) return;
+
+  lv_label_set_text(personName, p->name);
+  if (p->online) {
+    lv_label_set_text_fmt(personState, LV_SYMBOL_CALL " angemeldet: %s", p->place);
+    lv_obj_set_style_text_color(personState, ONLINE, 0);
+  } else {
+    lv_label_set_text(personState, LV_SYMBOL_ENVELOPE " offline");
+    lv_obj_set_style_text_color(personState, OFFLINE, 0);
+  }
+
+  // Schaltflächen neu aufbauen, damit die Encoder-Reihenfolge stimmt.
+  lv_group_set_default(person.group);
+  lv_obj_clean(personButtons);
+  if (p->online) makeButton(personButtons, LV_SYMBOL_CALL " Anrufen", onCallClicked, OK_GREEN);
+  makeButton(personButtons, LV_SYMBOL_AUDIO " Sprachnachricht", onVoiceClicked, PANEL);
+  makeButton(personButtons, LV_SYMBOL_LEFT " Zurueck", goContacts, PANEL);
+}
+
 // ---------- Aufbau ----------
 
 void buildHome() {
-  home = makeScreen("Smart-Home-Terminal");
+  makeScreen(home, "Smart-Home-Terminal");
 
   statusLabel = makeLabel(home.obj, "", &lv_font_montserrat_14, MUTED);
-  lv_obj_align(statusLabel, LV_ALIGN_TOP_MID, 0, 38);
+  lv_obj_align(statusLabel, LV_ALIGN_TOP_MID, 0, 36);
 
-  lv_obj_t* card = makePanel(home.obj, 110, 64);
-  lv_obj_t* icon = makeLabel(card, LV_SYMBOL_DOWNLOAD, &lv_font_montserrat_28, TEXT);
-  lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 4);
+  lv_obj_t* card = makePanel(home.obj, 98, 58);
+  lv_obj_t* icon = makeLabel(card, LV_SYMBOL_DOWNLOAD, &lv_font_montserrat_20, TEXT);
+  lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, -4);
   lv_obj_t* text = makeLabel(card, "Karte auflegen", &lv_font_montserrat_20, TEXT);
-  lv_obj_align(text, LV_ALIGN_BOTTOM_MID, 0, -6);
+  lv_obj_align(text, LV_ALIGN_CENTER, 0, 2);
+  hereLabel = makeLabel(card, "", &lv_font_montserrat_14, MUTED);
+  makeSingleLine(hereLabel, 196);
+  lv_obj_set_style_text_align(hereLabel, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(hereLabel, LV_ALIGN_BOTTOM_MID, 0, 4);
 
-  lv_obj_t* list = lv_list_create(home.obj);
-  lv_obj_set_size(list, 220, 130);
-  lv_obj_align(list, LV_ALIGN_BOTTOM_MID, 0, -8);
-  lv_obj_t* b;
-  b = lv_list_add_btn(list, LV_SYMBOL_CALL, "Anrufen");
-  lv_obj_add_event_cb(b, onHomeMenu, LV_EVENT_CLICKED, &contacts);
-  b = lv_list_add_btn(list, LV_SYMBOL_WIFI, "Status");
-  lv_obj_add_event_cb(b, onHomeMenu, LV_EVENT_CLICKED, &status);
-  b = lv_list_add_btn(list, LV_SYMBOL_SETTINGS, "Einstellungen");
-  lv_obj_add_event_cb(b, onHomeMenu, LV_EVENT_CLICKED, &settings);
+  lv_obj_t* list = makeList(home.obj, 156);
+  struct Entry {
+    const char* icon;
+    const char* text;
+    Screen* target;
+  };
+  static const Entry entries[] = {
+      {LV_SYMBOL_CALL, "Kontakte", &contacts},
+      {LV_SYMBOL_POWER, "Abmelden", &logoutScr},
+      {LV_SYMBOL_WIFI, "Status", &status},
+      {LV_SYMBOL_SETTINGS, "Einstellungen", &settings},
+  };
+  for (const Entry& en : entries) {
+    lv_obj_t* b = lv_list_add_btn(list, en.icon, en.text);
+    lv_obj_add_event_cb(b, onHomeMenu, LV_EVENT_CLICKED, en.target);
+  }
+}
+
+void buildContacts() {
+  makeScreen(contacts, "Kontakte");
+  contactList = makeList(contacts.obj, 266);
+}
+
+void buildPerson() {
+  personName = makeScreen(person, "");
+  personState = makeLabel(person.obj, "", &lv_font_montserrat_14, MUTED);
+  lv_obj_align(personState, LV_ALIGN_TOP_MID, 0, 40);
+
+  // Behälter für die Schaltflächen, untereinander von unten
+  personButtons = lv_obj_create(person.obj);
+  lv_obj_remove_style_all(personButtons);
+  lv_obj_set_size(personButtons, 220, 170);
+  lv_obj_align(personButtons, LV_ALIGN_BOTTOM_MID, 0, -6);
+  lv_obj_set_flex_flow(personButtons, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(personButtons, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER,
+                        LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(personButtons, 10, 0);
+}
+
+void buildCall() {
+  makeScreen(call, "Anruf");
+  lv_obj_t* icon = makeLabel(call.obj, LV_SYMBOL_CALL, &lv_font_montserrat_28, TEXT);
+  lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 70);
+  callName = makeLabel(call.obj, "", &lv_font_montserrat_20, TEXT);
+  lv_obj_set_width(callName, 220);
+  lv_obj_set_style_text_align(callName, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(callName, LV_ALIGN_TOP_MID, 0, 120);
+  lv_obj_t* state = makeLabel(call.obj, "Verbinde ...", &lv_font_montserrat_14, MUTED);
+  lv_obj_align(state, LV_ALIGN_TOP_MID, 0, 155);
+  lv_obj_t* hangup = makeButton(call.obj, LV_SYMBOL_CLOSE " Auflegen", onHangupClicked, DENY_RED);
+  lv_obj_align(hangup, LV_ALIGN_BOTTOM_MID, 0, -10);
+}
+
+void buildVoice() {
+  makeScreen(voice, "Sprachnachricht");
+  lv_obj_t* icon = makeLabel(voice.obj, LV_SYMBOL_AUDIO, &lv_font_montserrat_28, DENY_RED);
+  lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 56);
+  lv_obj_t* to = makeLabel(voice.obj, "an", &lv_font_montserrat_14, MUTED);
+  lv_obj_align(to, LV_ALIGN_TOP_MID, 0, 98);
+  voiceName = makeLabel(voice.obj, "", &lv_font_montserrat_20, TEXT);
+  lv_obj_set_width(voiceName, 220);
+  lv_obj_set_style_text_align(voiceName, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(voiceName, LV_ALIGN_TOP_MID, 0, 116);
+  lv_obj_t* state = makeLabel(voice.obj, "Aufnahme laeuft ...", &lv_font_montserrat_14, MUTED);
+  lv_obj_align(state, LV_ALIGN_TOP_MID, 0, 146);
+
+  lv_obj_t* send = makeButton(voice.obj, LV_SYMBOL_OK " Senden", onVoiceSend, OK_GREEN);
+  lv_obj_align(send, LV_ALIGN_BOTTOM_MID, 0, -64);
+  lv_obj_t* cancel = makeButton(voice.obj, LV_SYMBOL_CLOSE " Abbrechen", onVoiceCancel, PANEL);
+  lv_obj_align(cancel, LV_ALIGN_BOTTOM_MID, 0, -10);
+}
+
+void buildLogout() {
+  makeScreen(logoutScr, "Abmelden");
+  logoutList = makeList(logoutScr.obj, 266);
 }
 
 void buildStatus() {
-  status = makeScreen("Status");
-
+  makeScreen(status, "Status");
   static const char* const keys[] = {"Terminal", "WLAN", "MQTT", "Reader"};
   lv_obj_t* panel = makePanel(status.obj, 190, 48);
   for (int i = 0; i < 4; i++) {
@@ -191,18 +460,15 @@ void buildStatus() {
     lv_obj_align(k, LV_ALIGN_TOP_LEFT, 0, i * 42);
     infoValues[i] = makeLabel(panel, "-", &lv_font_montserrat_20, TEXT);
     // Zu lange Werte enden mit "..." statt über den Rand zu laufen
-    lv_obj_set_width(infoValues[i], 190);
-    lv_label_set_long_mode(infoValues[i], LV_LABEL_LONG_DOT);
+    makeSingleLine(infoValues[i], 190);
     lv_obj_align(infoValues[i], LV_ALIGN_TOP_LEFT, 0, i * 42 + 16);
   }
-
   lv_obj_t* back = makeButton(status.obj, LV_SYMBOL_LEFT " Zurueck", goHome, PANEL);
   lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 0, -10);
 }
 
 void buildSettings() {
-  settings = makeScreen("Einstellungen");
-
+  makeScreen(settings, "Einstellungen");
   lv_obj_t* panel = makePanel(settings.obj, 110, 48);
   lv_obj_t* k = makeLabel(panel, "Helligkeit", &lv_font_montserrat_20, TEXT);
   lv_obj_align(k, LV_ALIGN_TOP_LEFT, 0, 0);
@@ -226,39 +492,6 @@ void buildSettings() {
   lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 0, -10);
 }
 
-void buildContacts() {
-  contacts = makeScreen("Anrufen");
-
-  lv_obj_t* list = lv_list_create(contacts.obj);
-  lv_obj_set_size(list, 220, 266);
-  lv_obj_align(list, LV_ALIGN_BOTTOM_MID, 0, -8);
-
-  lv_obj_t* back = lv_list_add_btn(list, LV_SYMBOL_LEFT, "Zurueck");
-  lv_obj_add_event_cb(back, goHome, LV_EVENT_CLICKED, nullptr);
-  for (const Contact& c : CONTACTS) {
-    lv_obj_t* b = lv_list_add_btn(list, LV_SYMBOL_CALL, c.label);
-    lv_obj_add_event_cb(b, onContact, LV_EVENT_CLICKED, const_cast<Contact*>(&c));
-  }
-  // Fokus auf den ersten Kontakt statt auf "Zurueck"
-  lv_group_focus_obj(lv_obj_get_child(list, 1));
-}
-
-void buildCall() {
-  call = makeScreen("Anruf");
-
-  lv_obj_t* icon = makeLabel(call.obj, LV_SYMBOL_CALL, &lv_font_montserrat_28, TEXT);
-  lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 70);
-  callName = makeLabel(call.obj, "", &lv_font_montserrat_20, TEXT);
-  lv_obj_set_width(callName, 220);
-  lv_obj_set_style_text_align(callName, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(callName, LV_ALIGN_TOP_MID, 0, 120);
-  lv_obj_t* state = makeLabel(call.obj, "Verbinde ...", &lv_font_montserrat_14, MUTED);
-  lv_obj_align(state, LV_ALIGN_TOP_MID, 0, 155);
-
-  lv_obj_t* hangup = makeButton(call.obj, LV_SYMBOL_CLOSE " Auflegen", onHangupClicked, DENY_RED);
-  lv_obj_align(hangup, LV_ALIGN_BOTTOM_MID, 0, -10);
-}
-
 // Liegt auf der obersten Ebene und damit über jedem Bildschirm.
 void buildOverlay() {
   overlay = lv_obj_create(lv_layer_top());
@@ -272,6 +505,8 @@ void buildOverlay() {
   overlayIcon = makeLabel(overlay, "", &lv_font_montserrat_28, TEXT);
   lv_obj_align(overlayIcon, LV_ALIGN_CENTER, 0, -60);
   overlayTitle = makeLabel(overlay, "", &lv_font_montserrat_28, TEXT);
+  makeSingleLine(overlayTitle, hal::SCREEN_W - 10);
+  lv_obj_set_style_text_align(overlayTitle, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(overlayTitle, LV_ALIGN_CENTER, 0, -10);
   overlayText = makeLabel(overlay, "", &lv_font_montserrat_20, TEXT);
   lv_obj_set_width(overlayText, hal::SCREEN_W - 20);
@@ -290,11 +525,15 @@ void begin() {
   // Reihenfolge egal: Verweise zwischen Bildschirmen gehen über Zeiger auf
   // die globalen Screen-Strukturen, nicht über deren Inhalt.
   buildHome();
+  buildContacts();
+  buildPerson();
+  buildCall();
+  buildVoice();
+  buildLogout();
   buildStatus();
   buildSettings();
-  buildContacts();
-  buildCall();
   buildOverlay();
+  setPeople(nullptr, 0);
 
   if (encoder) lv_indev_set_group(encoder, home.group);
   lv_scr_load(home.obj);
@@ -304,20 +543,23 @@ void showResult(Result result, const char* name) {
   lv_color_t color = WARN_GREY;
   const char* icon = LV_SYMBOL_WARNING;
   const char* title = "";
-  const char* text = "";
+  const char* text = name ? name : "";
 
   switch (result) {
     case Result::Granted:
       color = OK_GREEN;
       icon = LV_SYMBOL_OK;
       title = "Willkommen";
-      text = name ? name : "";
+      break;
+    case Result::LoggedOut:
+      color = PANEL;
+      icon = LV_SYMBOL_POWER;
+      title = "Bis bald";
       break;
     case Result::Enrolled:
       color = OK_GREEN;
       icon = LV_SYMBOL_PLUS;
       title = "Angelernt";
-      text = name ? name : "";
       break;
     case Result::Denied:
       color = DENY_RED;
@@ -330,6 +572,11 @@ void showResult(Result result, const char* name) {
       icon = LV_SYMBOL_WARNING;
       title = "Abgelehnt";
       text = "Keine Verbindung zur Zentrale";
+      break;
+    case Result::MessageSent:
+      color = OK_GREEN;
+      icon = LV_SYMBOL_AUDIO;
+      title = "Gesendet";
       break;
   }
 
@@ -351,8 +598,29 @@ void setInfo(Info field, const char* value) {
   lv_label_set_text(infoValues[static_cast<int>(field)], value);
 }
 
+void setPeople(const Person* list, size_t count) {
+  peopleCount = count < MAX_PEOPLE ? count : MAX_PEOPLE;
+  for (size_t i = 0; i < peopleCount; i++) {
+    StoredPerson& p = people[i];
+    p.id = list[i].id;
+    snprintf(p.name, sizeof(p.name), "%s", list[i].name ? list[i].name : "?");
+    snprintf(p.place, sizeof(p.place), "%s", list[i].place ? list[i].place : "");
+    p.online = list[i].online;
+    p.here = list[i].here;
+  }
+
+  lv_group_t* previous = lv_group_get_default();
+  refreshHome();
+  refreshContacts();
+  refreshLogout();
+  if (isActive(person) || isActive(voice) || isActive(call)) refreshPerson();
+  lv_group_set_default(previous);
+}
+
 void onCall(CallHandler handler) { callHandler = handler; }
 void onHangup(HangupHandler handler) { hangupHandler = handler; }
+void onVoice(VoiceHandler handler) { voiceHandler = handler; }
+void onLogout(LogoutHandler handler) { logoutHandler = handler; }
 void onBrightness(BrightnessHandler handler) { brightnessHandler = handler; }
 
 }  // namespace ui
