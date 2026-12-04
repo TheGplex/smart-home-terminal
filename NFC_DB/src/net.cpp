@@ -30,9 +30,23 @@ constexpr uint32_t MDNS_TIMEOUT_MS = 2000;
 // Ohne Begrenzung wartet der TLS-Handshake bis zu 120 s, wenn der Pi hängt.
 constexpr unsigned long TLS_HANDSHAKE_TIMEOUT_S = 5;
 
-// Verbindung nur über TLS. Der Pi muss ein Zertifikat der eigenen CA
-// vorweisen, sonst kommt keine Verbindung zustande.
-WiFiClientSecure wifiClient;
+// Verbindung nur über TLS. Der Pi muss ein Zertifikat der eigenen CA für
+// MQTT_HOST vorweisen, sonst kommt keine Verbindung zustande.
+//
+// Warum die eigene Klasse: PubSubClient verbindet per IP, weil wir den Namen
+// selbst per mDNS auflösen. Arduino-ESP32 2.x setzt bei einer Verbindung per
+// IP als Hostnamen für die Zertifikatsprüfung aber nicht die IP ein, sondern
+// den Text des CA-Zertifikats, und die Prüfung scheitert immer. Hier wird
+// stattdessen MQTT_HOST übergeben, der im Zertifikat des Pi steht.
+class BrokerClient : public WiFiClientSecure {
+ public:
+  using WiFiClientSecure::connect;
+  int connect(IPAddress ip, uint16_t port) override {
+    return WiFiClientSecure::connect(ip, port, MQTT_HOST, MQTT_CA_CERT, nullptr, nullptr);
+  }
+};
+
+BrokerClient wifiClient;
 PubSubClient mqtt(wifiClient);
 MessageHandler handler = nullptr;
 String responseTopic;

@@ -40,7 +40,10 @@ if [[ $RENEW -eq 1 || ! -f "$SRV_DIR/server.crt" ]]; then
     HOST="$(hostname)"
     SAN="DNS:$HOST.local,DNS:$HOST,DNS:localhost,IP:127.0.0.1"
     for ip in $(hostname -I); do
-        [[ "$ip" == *:* ]] || SAN+=",IP:$ip"   # nur IPv4
+        # nur IPv4. Die IP zusätzlich als DNS-Eintrag, weil die mbedTLS-Version
+        # des ESP32 IP-Einträge bei der Hostnamenprüfung nicht kennt. Nötig,
+        # wenn ein Terminal MQTT_HOST als IP statt als Namen eingetragen hat.
+        [[ "$ip" == *:* ]] || SAN+=",IP:$ip,DNS:$ip"
     done
 
     echo "Erzeuge Server-Zertifikat fuer $SAN ..."

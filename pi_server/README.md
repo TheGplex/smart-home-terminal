@@ -142,7 +142,6 @@ pytest
   `/var/lib/sht` schreiben.
 - Terminals sprechen nur TLS (Port 8883) mit dem Broker. Klartext auf 1883
   ist nur lokal auf dem Pi erreichbar.
-- Die Terminals prüfen das Zertifikat gegen die eigene CA, nicht gegen den
-  Hostnamen, weil sie den Broker über die per mDNS aufgelöste IP ansprechen.
-  Schutz bietet, dass nur diese CA vertrauenswürdig ist und ihr Schlüssel nur
-  für root lesbar auf dem Pi liegt.
+- Die Terminals prüfen, ob das Zertifikat von der eigenen CA stammt und auf
+  ihren `MQTT_HOST` ausgestellt ist. Der CA-Schlüssel liegt nur für root lesbar
+  auf dem Pi.
