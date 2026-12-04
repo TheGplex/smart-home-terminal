@@ -28,7 +28,7 @@ void reinit();
 // und erneuten Auflegen wieder gemeldet.
 bool poll(Uid& uid);
 
-// UID als Hex-String, nur für Debug-Ausgaben.
+// UID als Hex-String ohne Trennzeichen, z. B. "04A1B2C3" (Format des MQTT-Protokolls).
 String toHex(const Uid& uid);
 
 }  // namespace card_reader

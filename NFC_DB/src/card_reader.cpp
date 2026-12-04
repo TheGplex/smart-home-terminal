@@ -47,7 +47,7 @@ String toHex(const Uid& uid) {
   String s;
   char b[4];
   for (uint8_t i = 0; i < uid.len; i++) {
-    snprintf(b, sizeof(b), i ? ":%02X" : "%02X", uid.bytes[i]);
+    snprintf(b, sizeof(b), "%02X", uid.bytes[i]);
     s += b;
   }
   return s;

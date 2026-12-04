@@ -1,25 +1,17 @@
-// NFC_DB: Vorversion der RFID-Zugangsprüfung für das Smart-Home-Terminal.
+// NFC_DB: RFID-Zugangsprüfung für das Smart-Home-Terminal.
 //
-// Ablauf: Karte auflegen -> UID lesen -> user_db::verify() -> erlaubt/abgelehnt.
-// Verwaltung über die serielle Konsole (115200 Baud), siehe printHelp().
+// Ablauf: Karte auflegen -> UID lesen -> Anfrage per MQTT an den Pi
+//         -> erlaubt / abgelehnt / angelernt.
+// Mitarbeiter und Karten werden auf dem Pi mit sht-admin verwaltet.
+// Diagnose über die serielle Konsole (115200 Baud), siehe printHelp().
 
 #include <Arduino.h>
 
 #include "card_reader.h"
-#include "user_db.h"
+#include "net.h"
+#include "remote_auth.h"
 
 namespace {
-
-// Wenn gesetzt, wird die nächste Karte angelernt statt geprüft.
-struct Enrollment {
-  bool pending;
-  String name;
-  String role;
-  unsigned long since;
-};
-Enrollment enrollment{false, "", "", 0};
-
-constexpr unsigned long ENROLL_TIMEOUT_MS = 15000;
 
 // Der RC522 bleibt gelegentlich hängen. Er wird deshalb regelmäßig geprüft
 // und zusätzlich vorsorglich neu initialisiert.
@@ -47,84 +39,52 @@ void watchReader() {
 
 void printHelp() {
   Serial.println("Befehle:");
-  Serial.println("  enroll <Name> [Rolle]  naechste Karte anlernen (Rolle: user)");
-  Serial.println("  cancel                 Anlernen abbrechen");
-  Serial.println("  list                   alle Nutzer anzeigen");
-  Serial.println("  del <Name>             Nutzer loeschen");
-  Serial.println("  wipe                   alle Nutzer loeschen");
-  Serial.println("  reader                 RC522 pruefen und neu starten");
-  Serial.println("  help                   diese Hilfe");
-}
-
-void printUser(const user_db::User& u) {
-  Serial.printf("  %s (%s)\n", u.name.c_str(), u.role.c_str());
+  Serial.println("  status   WLAN, MQTT und Reader anzeigen");
+  Serial.println("  reader   RC522 pruefen und neu starten");
+  Serial.println("  help     diese Hilfe");
+  Serial.println("Nutzer und Karten werden auf dem Pi verwaltet (sht-admin).");
 }
 
 void handleCommand(String line) {
   line.trim();
   if (line.isEmpty()) return;
 
-  int sp = line.indexOf(' ');
-  String cmd = sp < 0 ? line : line.substring(0, sp);
-  String arg = sp < 0 ? "" : line.substring(sp + 1);
-  arg.trim();
-
-  if (cmd == "enroll") {
-    int sp2 = arg.indexOf(' ');
-    String name = sp2 < 0 ? arg : arg.substring(0, sp2);
-    String role = sp2 < 0 ? "user" : arg.substring(sp2 + 1);
-    role.trim();
-    if (name.isEmpty()) {
-      Serial.println("Verwendung: enroll <Name> [Rolle]");
-      return;
-    }
-    enrollment = {true, name, role, millis()};
-    Serial.printf("Karte fuer %s (%s) auflegen ...\n", name.c_str(), role.c_str());
-  } else if (cmd == "cancel") {
-    enrollment.pending = false;
-    Serial.println("Anlernen abgebrochen.");
-  } else if (cmd == "list") {
-    size_t n = user_db::forEach(printUser);
-    Serial.printf("%u Nutzer.\n", static_cast<unsigned>(n));
-  } else if (cmd == "del") {
-    Serial.println(user_db::remove(arg) ? "Geloescht." : "Nicht gefunden.");
-  } else if (cmd == "reader") {
+  if (line == "status") {
+    net::printStatus();
+    Serial.printf("Reader:   Version 0x%02X (%s)\n", card_reader::version(),
+                  card_reader::healthy() ? "ok" : "keine Antwort");
+  } else if (line == "reader") {
     Serial.printf("RC522 Version vorher: 0x%02X\n", card_reader::version());
     card_reader::reinit();
     Serial.printf("RC522 Version nach Neustart: 0x%02X (%s)\n", card_reader::version(),
                   card_reader::healthy() ? "ok" : "keine Antwort");
-  } else if (cmd == "wipe") {
-    user_db::wipe();
-    Serial.println("Alle Nutzer geloescht.");
   } else {
     printHelp();
   }
 }
 
-void handleEnroll(const card_reader::Uid& uid) {
-  enrollment.pending = false;
-  switch (user_db::enroll(uid, enrollment.name, enrollment.role)) {
-    case user_db::EnrollResult::Ok:
-      Serial.printf("Angelernt: %s\n", enrollment.name.c_str());
+void showResult(const remote_auth::Result& r) {
+  using remote_auth::Status;
+  switch (r.status) {
+    case Status::Granted:
+      Serial.printf("ERLAUBT: %s (%s)\n", r.name.c_str(), r.role.c_str());
       break;
-    case user_db::EnrollResult::AlreadyEnrolled:
-      Serial.println("Diese Karte ist schon angelernt.");
+    case Status::Enrolled:
+      Serial.printf("ANGELERNT: Karte gehoert jetzt %s (%s)\n", r.name.c_str(), r.role.c_str());
       break;
-    case user_db::EnrollResult::NameTaken:
-      Serial.println("Name ist schon vergeben.");
+    case Status::Denied:
+      // Der Grund dient nur der Fehlersuche. Auf dem Display steht später nur "abgelehnt".
+      Serial.printf("ABGELEHNT (%s)\n", r.reason.c_str());
       break;
-    case user_db::EnrollResult::StorageError:
-      Serial.println("Speichern fehlgeschlagen.");
+    case Status::Error:
+      Serial.printf("FEHLER vom Pi: %s\n", r.reason.c_str());
       break;
-  }
-}
-
-void handleVerify(const card_reader::Uid& uid) {
-  user_db::User user;
-  if (user_db::verify(uid, user)) {
-    Serial.printf("ERLAUBT: %s (%s)\n", user.name.c_str(), user.role.c_str());
-  } else {
-    Serial.println("ABGELEHNT: unbekannte Karte");
+    case Status::Timeout:
+      Serial.println("ABGELEHNT: keine Antwort vom Pi");
+      break;
+    case Status::Offline:
+      Serial.println("ABGELEHNT: keine Verbindung zum Pi");
+      break;
   }
 }
 
@@ -133,12 +93,7 @@ void handleVerify(const card_reader::Uid& uid) {
 void setup() {
   Serial.begin(115200);
   delay(500);
-  Serial.println("\nNFC_DB Vorversion");
-
-  if (!user_db::begin()) {
-    Serial.println("Dateisystem-Fehler, Abbruch.");
-    while (true) delay(1000);
-  }
+  Serial.println("\nNFC_DB Terminal");
 
   if (!card_reader::begin()) {
     Serial.printf("RC522 antwortet nicht (Version 0x%02X), Verdrahtung pruefen.\n",
@@ -146,6 +101,9 @@ void setup() {
   } else {
     Serial.printf("RC522 bereit (Version 0x%02X).\n", card_reader::version());
   }
+
+  net::begin(remote_auth::onMessage);
+  Serial.printf("Terminal %s, verbinde mit WLAN ...\n", net::terminalId());
   printHelp();
 }
 
@@ -154,19 +112,11 @@ void loop() {
     handleCommand(Serial.readStringUntil('\n'));
   }
 
+  net::loop();
   watchReader();
 
-  if (enrollment.pending && millis() - enrollment.since > ENROLL_TIMEOUT_MS) {
-    enrollment.pending = false;
-    Serial.println("Anlernen abgelaufen.");
-  }
-
   card_reader::Uid uid;
-  if (!card_reader::poll(uid)) return;
-
-  if (enrollment.pending) {
-    handleEnroll(uid);
-  } else {
-    handleVerify(uid);
+  if (card_reader::poll(uid)) {
+    showResult(remote_auth::check(uid));
   }
 }
