@@ -60,6 +60,7 @@ if [[ $NEW_MQTT_PW -eq 1 ]] || ! grep -q '^server:' /etc/mosquitto/passwd; then
     mosquitto_passwd -b /etc/mosquitto/passwd server "$(cat /etc/sht/mqtt_password)"
     echo "MQTT-Benutzer server auf neues Zufallspasswort gesetzt."
 fi
+"$DEPLOY/make-certs.sh"
 install -m 0644 "$PI_SERVER/mosquitto/sht.conf" /etc/mosquitto/conf.d/sht.conf
 install -m 0600 "$PI_SERVER/mosquitto/acl" /etc/mosquitto/acl
 chown mosquitto: /etc/mosquitto/passwd /etc/mosquitto/acl
@@ -81,3 +82,5 @@ sleep 2
 systemctl --no-pager --lines=5 status sht-rfid
 
 echo -e "\nFertig. Verwaltung: sht-admin --help"
+echo "Terminals verbinden sich ueber TLS auf Port 8883."
+echo "CA-Zertifikat fuer include/secrets.h: sudo $DEPLOY/ca-header.sh"
