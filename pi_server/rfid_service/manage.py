@@ -72,6 +72,23 @@ def cmd_enroll(db: Database, a: argparse.Namespace) -> None:
     )
 
 
+def cmd_session(db: Database, a: argparse.Namespace) -> None:
+    if a.action == "list":
+        rows = db.list_sessions()
+        if not rows:
+            print("Niemand angemeldet.")
+        for r in rows:
+            print(f"{r['terminal_id']:<12} {r['first_name']} {r['last_name']} ({r['employee_id']}), seit {_local(r['since'])}")
+    elif a.all:
+        print(f"{db.logout_all(reason='admin')} Person(en) abgemeldet.")
+    elif a.employee is not None:
+        ok = db.logout(a.employee, reason="admin")
+        print("OK" if ok else f"Mitarbeiter {a.employee} ist nicht angemeldet",
+              file=sys.stdout if ok else sys.stderr)
+    else:
+        print("Mitarbeiter-ID oder --all angeben", file=sys.stderr)
+
+
 def cmd_log(db: Database, a: argparse.Namespace) -> None:
     for r in reversed(db.recent_log(a.limit)):
         who = f"{r['first_name']} {r['last_name']}" if r["first_name"] else "-"
@@ -118,6 +135,14 @@ def build_parser() -> argparse.ArgumentParser:
     enr.add_argument("--label", help="z. B. 'Schluesselanhaenger'")
     enr.add_argument("--ttl", type=int, default=60, help="Sekunden, Standard 60")
     enr.set_defaults(func=cmd_enroll)
+
+    ses = sub.add_parser("session", help="Anmeldungen anzeigen oder beenden")
+    ses_sub = ses.add_subparsers(dest="action", required=True)
+    ses_sub.add_parser("list")
+    s_out = ses_sub.add_parser("logout")
+    s_out.add_argument("employee", type=int, nargs="?")
+    s_out.add_argument("--all", action="store_true", help="alle abmelden")
+    ses.set_defaults(func=cmd_session)
 
     lg = sub.add_parser("log", help="letzte Zugriffe anzeigen")
     lg.add_argument("--limit", type=int, default=20)

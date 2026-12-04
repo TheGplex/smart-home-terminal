@@ -28,12 +28,15 @@ class CardResult:
     name: str | None = None
     role: str | None = None
     reason: str | None = None
+    session: str | None = None  # bei granted: login | logout
 
     def to_message(self, req: int | None) -> dict:
         msg: dict = {"req": req, "result": self.result}
         if self.name is not None:
             msg["name"] = self.name
             msg["role"] = self.role
+        if self.session is not None:
+            msg["session"] = self.session
         if self.reason is not None:
             msg["reason"] = self.reason
         return msg
@@ -101,6 +104,8 @@ class Database:
             cur = self.conn.execute(
                 "UPDATE employees SET active = ? WHERE id = ?", (int(active), employee_id)
             )
+            if not active:
+                self.conn.execute("DELETE FROM sessions WHERE employee_id = ?", (employee_id,))
         return cur.rowcount == 1
 
     # ---------- Karten ----------
@@ -137,7 +142,67 @@ class Database:
             cur = self.conn.execute(
                 "UPDATE terminals SET active = ? WHERE id = ?", (int(active), terminal_id)
             )
+            if not active:
+                self.conn.execute("DELETE FROM sessions WHERE terminal_id = ?", (terminal_id,))
         return cur.rowcount == 1
+
+    # ---------- Sitzungen ----------
+
+    def presence(self) -> list[dict]:
+        """Alle aktiven Mitarbeiter mit Anmeldestatus, sortiert nach Name."""
+        rows = self.conn.execute(
+            """SELECT e.id, e.first_name, e.last_name, s.terminal_id, t.name AS place
+               FROM employees e
+               LEFT JOIN sessions s ON s.employee_id = e.id
+               LEFT JOIN terminals t ON t.id = s.terminal_id
+               WHERE e.active = 1
+               ORDER BY e.first_name, e.last_name"""
+        ).fetchall()
+        people = []
+        for r in rows:
+            p = {"id": r["id"], "name": display_name(r["first_name"], r["last_name"]),
+                 "online": r["terminal_id"] is not None}
+            if p["online"]:
+                p["terminal"] = r["terminal_id"]
+                p["place"] = r["place"]
+            people.append(p)
+        return people
+
+    def list_sessions(self) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            """SELECT s.employee_id, e.first_name, e.last_name, s.terminal_id, s.since
+               FROM sessions s JOIN employees e ON e.id = s.employee_id
+               ORDER BY s.terminal_id, e.first_name"""
+        ).fetchall()
+
+    def logout(self, employee_id: int, terminal_id: str | None = None,
+               reason: str = "menu", now: datetime | None = None) -> bool:
+        """Meldet eine Person ab. Mit terminal_id nur, wenn sie dort angemeldet ist."""
+        ts = _iso(now or _now())
+        sql = "DELETE FROM sessions WHERE employee_id = ?"
+        args: tuple = (employee_id,)
+        if terminal_id is not None:
+            sql += " AND terminal_id = ?"
+            args = (employee_id, terminal_id)
+        with self.conn:
+            row = self.conn.execute(
+                "SELECT terminal_id FROM sessions WHERE employee_id = ?", (employee_id,)
+            ).fetchone()
+            cur = self.conn.execute(sql, args)
+            if cur.rowcount == 1:
+                self._log(ts, row["terminal_id"], None, CardResult("logout", reason=reason),
+                          employee_id=employee_id)
+        return cur.rowcount == 1
+
+    def logout_all(self, reason: str = "auto_logout", now: datetime | None = None) -> int:
+        ts = _iso(now or _now())
+        with self.conn:
+            rows = self.conn.execute("SELECT employee_id, terminal_id FROM sessions").fetchall()
+            for r in rows:
+                self._log(ts, r["terminal_id"], None, CardResult("logout", reason=reason),
+                          employee_id=r["employee_id"])
+            self.conn.execute("DELETE FROM sessions")
+        return len(rows)
 
     # ---------- Anlernen ----------
 
@@ -178,7 +243,7 @@ class Database:
         self.conn.execute(
             """INSERT INTO access_log (ts, terminal_id, uid_hash, card_id, employee_id, result, reason)
                VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (ts, terminal_id, uid_hash, card_id, employee_id, res.result, res.reason),
+            (ts, terminal_id, uid_hash, card_id, employee_id, res.result, res.reason or res.session),
         )
 
     # ---------- Kernlogik ----------
@@ -256,8 +321,25 @@ class Database:
         elif not row["employee_active"]:
             res = CardResult("denied", reason="employee_inactive")
         else:
+            # Karte am selben Terminal erneut auflegen = abmelden. An einem
+            # anderen Terminal auflegen = dort anmelden (und hier abmelden).
+            current = self.conn.execute(
+                "SELECT terminal_id FROM sessions WHERE employee_id = ?", (row["employee_id"],)
+            ).fetchone()
+            if current is not None and current["terminal_id"] == terminal_id:
+                self.conn.execute("DELETE FROM sessions WHERE employee_id = ?", (row["employee_id"],))
+                session = "logout"
+            else:
+                self.conn.execute(
+                    """INSERT INTO sessions (employee_id, terminal_id, since) VALUES (?, ?, ?)
+                       ON CONFLICT(employee_id) DO UPDATE SET
+                           terminal_id = excluded.terminal_id, since = excluded.since""",
+                    (row["employee_id"], terminal_id, ts),
+                )
+                session = "login"
             res = CardResult(
-                "granted", display_name(row["first_name"], row["last_name"]), row["role"]
+                "granted", display_name(row["first_name"], row["last_name"]), row["role"],
+                session=session,
             )
         self._log(ts, terminal_id, uid_hash, res, row["card_id"], row["employee_id"])
         return res

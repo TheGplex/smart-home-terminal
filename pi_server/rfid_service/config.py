@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import tomllib
 from dataclasses import dataclass
+from datetime import time
 from pathlib import Path
 
 DEFAULT_CONFIG = Path("/etc/sht/rfid_service.toml")
@@ -23,6 +24,7 @@ class Config:
     mqtt_password: str
     db_path: Path
     pepper: bytes
+    auto_logout: time | None  # abendliche Abmeldung aller, None = aus
 
 
 def _read_secret(path: str) -> str:
@@ -36,6 +38,13 @@ def load(path: str | Path | None = None) -> Config:
 
     mqtt = raw.get("mqtt", {})
     db = raw.get("database", {})
+    sessions = raw.get("sessions", {})
+
+    auto = sessions.get("auto_logout", "22:00")
+    try:
+        auto_logout = time.fromisoformat(auto) if auto else None
+    except ValueError as e:
+        raise SystemExit(f"sessions.auto_logout muss HH:MM sein, nicht {auto!r}") from e
 
     try:
         pepper = bytes.fromhex(_read_secret(db["pepper_file"]))
@@ -49,4 +58,5 @@ def load(path: str | Path | None = None) -> Config:
         mqtt_password=_read_secret(mqtt["password_file"]),
         db_path=Path(db.get("path", "/var/lib/sht/rfid.db")),
         pepper=pepper,
+        auto_logout=auto_logout,
     )

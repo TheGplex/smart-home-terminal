@@ -15,3 +15,8 @@ path = "/var/lib/sht/rfid.db"
 # HMAC-Schlüssel für die Karten-UIDs. NIE ändern oder löschen:
 # Alle angelernten Karten werden sonst ungültig.
 pepper_file = "/etc/sht/pepper"
+
+[sessions]
+# Jeden Abend zu dieser Uhrzeit (Ortszeit des Pi) alle abmelden.
+# Leer lassen ("") zum Abschalten.
+auto_logout = "22:00"

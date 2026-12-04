@@ -136,6 +136,86 @@ def test_display_name():
 def test_response_message_format(db):
     enroll(db, UID_A)
     msg = db.handle_card("terminal1", UID_A).to_message(17)
-    assert msg == {"req": 17, "result": "granted", "name": "Gabriel B.", "role": "user"}
+    assert msg == {"req": 17, "result": "granted", "name": "Gabriel B.", "role": "user",
+                   "session": "login"}
     msg = db.handle_card("terminal1", UID_B).to_message(18)
     assert msg == {"req": 18, "result": "denied", "reason": "unknown_card"}
+
+
+# ---------- Sitzungen ----------
+
+def test_card_toggles_login_and_logout(db):
+    enroll(db, UID_A)
+    assert db.handle_card("terminal1", UID_A).session == "login"
+    assert db.presence()[0]["online"] is True
+    assert db.handle_card("terminal1", UID_A).session == "logout"
+    assert db.presence()[0]["online"] is False
+    assert db.handle_card("terminal1", UID_A).session == "login"
+
+
+def test_login_elsewhere_moves_the_session(db):
+    db.add_terminal("terminal2", "Buero")
+    enroll(db, UID_A)
+    db.handle_card("terminal1", UID_A)
+    res = db.handle_card("terminal2", UID_A)
+    assert res.session == "login"
+    p = db.presence()[0]
+    assert (p["terminal"], p["place"]) == ("terminal2", "Buero")
+    assert len(db.list_sessions()) == 1
+
+
+def test_several_people_on_one_terminal(db):
+    enroll(db, UID_A)
+    enroll(db, UID_B, first="Reinhard", last="Daxboeck")
+    db.handle_card("terminal1", UID_A)
+    db.handle_card("terminal1", UID_B)
+    assert [p["online"] for p in db.presence()] == [True, True]
+    assert {s["terminal_id"] for s in db.list_sessions()} == {"terminal1"}
+
+
+def test_presence_lists_offline_people_and_hides_inactive(db):
+    emp = enroll(db, UID_A)
+    other = db.add_employee("Mia", "Klein")
+    db.handle_card("terminal1", UID_A)
+    names = {p["name"]: p for p in db.presence()}
+    assert names["Gabriel B."]["online"] and names["Gabriel B."]["place"] == "Eingang"
+    assert names["Mia K."] == {"id": other, "name": "Mia K.", "online": False}
+    db.set_employee_active(emp, False)
+    assert [p["name"] for p in db.presence()] == ["Mia K."]
+    assert db.list_sessions() == []
+
+
+def test_menu_logout_only_for_people_at_that_terminal(db):
+    db.add_terminal("terminal2", "Buero")
+    emp = enroll(db, UID_A)
+    db.handle_card("terminal1", UID_A)
+    assert db.logout(emp, terminal_id="terminal2") is False
+    assert db.logout(emp, terminal_id="terminal1") is True
+    assert db.logout(emp, terminal_id="terminal1") is False
+    assert db.recent_log(1)[0]["result"] == "logout"
+
+
+def test_logout_all_and_terminal_disable(db):
+    enroll(db, UID_A)
+    enroll(db, UID_B, first="Reinhard", last="Daxboeck")
+    db.handle_card("terminal1", UID_A)
+    db.handle_card("terminal1", UID_B)
+    assert db.logout_all() == 2
+    assert all(not p["online"] for p in db.presence())
+    db.handle_card("terminal1", UID_A)
+    db.set_terminal_active("terminal1", False)
+    assert db.list_sessions() == []
+
+
+def test_enrollment_does_not_log_in(db):
+    enroll(db, UID_A)
+    assert db.presence()[0]["online"] is False
+
+
+def test_denied_card_does_not_change_sessions(db):
+    emp = enroll(db, UID_A)
+    db.handle_card("terminal1", UID_A)
+    card_id = db.list_cards(emp)[0]["id"]
+    db.set_card_active(card_id, False)
+    assert db.handle_card("terminal1", UID_A).result == "denied"
+    assert db.presence()[0]["online"] is True

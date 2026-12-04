@@ -54,3 +54,11 @@ CREATE TABLE IF NOT EXISTS access_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_access_log_ts ON access_log(ts);
+
+-- Wer ist gerade wo angemeldet. Eine Person ist höchstens an einem Terminal
+-- angemeldet, an einem Terminal können mehrere Personen angemeldet sein.
+CREATE TABLE IF NOT EXISTS sessions (
+    employee_id  INTEGER PRIMARY KEY REFERENCES employees(id) ON DELETE CASCADE,
+    terminal_id  TEXT    NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,
+    since        TEXT    NOT NULL
+);

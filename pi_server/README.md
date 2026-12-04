@@ -99,6 +99,8 @@ sht-admin enroll --employee 1 --terminal terminal1   # nächste Karte dort zuord
 sht-admin card list
 sht-admin card block 3                                # verlorene Karte sperren
 sht-admin employee disable 2                          # Mitarbeiter sperren
+sht-admin session list                                # wer ist wo angemeldet
+sht-admin session logout 2                            # Person abmelden (--all: alle)
 sht-admin log                                         # letzte Zugriffe
 ```
 

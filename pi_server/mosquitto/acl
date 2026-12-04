@@ -2,12 +2,15 @@
 # Ziel auf dem Pi: /etc/mosquitto/acl
 #
 # %u wird durch den MQTT-Benutzernamen ersetzt. Ein Terminal darf daher nur
-# unter seiner eigenen ID Anfragen senden und nur seine eigenen Antworten lesen.
+# unter seiner eigenen ID Anfragen senden und nur seine eigenen Antworten
+# lesen (rfid, session, ...).
 
 # Server-Dienst: darf alles unter sht/
 user server
 topic readwrite sht/#
 
 # Alle Terminals
-pattern write sht/terminal/%u/rfid/request
-pattern read sht/terminal/%u/rfid/response
+pattern write sht/terminal/%u/+/request
+pattern read sht/terminal/%u/+/response
+# Anwesenheit aller Personen (vom Server veröffentlicht, nur lesen)
+pattern read sht/presence
