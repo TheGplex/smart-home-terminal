@@ -11,8 +11,14 @@
 #error "include/secrets.h fehlt: include/secrets.example.h kopieren und ausfuellen"
 #endif
 
+// CA-Zertifikat des Pi, wird auf dem Pi erzeugt und per scp geholt
+// (siehe README). Alternativ darf MQTT_CA_CERT auch in secrets.h stehen.
+#if __has_include("mqtt_ca.h")
+#include "mqtt_ca.h"
+#endif
+
 #ifndef MQTT_CA_CERT
-#error "MQTT_CA_CERT fehlt in secrets.h: auf dem Pi 'sudo pi_server/deploy/ca-header.sh' ausfuehren"
+#error "include/mqtt_ca.h fehlt: auf dem Pi ca-header.sh ausfuehren und per scp holen (siehe README)"
 #endif
 
 namespace net {

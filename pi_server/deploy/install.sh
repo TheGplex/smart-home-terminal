@@ -83,4 +83,4 @@ systemctl --no-pager --lines=5 status sht-rfid
 
 echo -e "\nFertig. Verwaltung: sht-admin --help"
 echo "Terminals verbinden sich ueber TLS auf Port 8883."
-echo "CA-Zertifikat fuer include/secrets.h: sudo $DEPLOY/ca-header.sh"
+echo "CA-Zertifikat fuer die Terminals: sudo $DEPLOY/ca-header.sh > ~/mqtt_ca.h"

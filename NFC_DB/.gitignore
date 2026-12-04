@@ -6,3 +6,5 @@
 
 # Zugangsdaten
 include/secrets.h
+# CA-Zertifikat des eigenen Pi (nicht geheim, aber nur dort gueltig)
+include/mqtt_ca.h

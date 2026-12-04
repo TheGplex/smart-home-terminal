@@ -22,9 +22,22 @@ Die Pins stehen in `platformio.ini` und lassen sich dort pro Board ändern.
 
 ## Zugangsdaten
 
-`include/secrets.example.h` nach `include/secrets.h` kopieren und WLAN,
-MQTT-Benutzer und das CA-Zertifikat des Pi eintragen. Das CA-Zertifikat gibt
-auf dem Pi `sudo pi_server/deploy/ca-header.sh` direkt im passenden Format aus. `secrets.h` ist in `.gitignore` und kommt nie ins
+`include/secrets.example.h` nach `include/secrets.h` kopieren und WLAN sowie
+MQTT-Benutzer eintragen.
+
+Das CA-Zertifikat des Pi kommt in `include/mqtt_ca.h`. Auf dem Pi erzeugen:
+
+```bash
+sudo ~/smart-home-terminal/pi_server/deploy/ca-header.sh > ~/mqtt_ca.h
+```
+
+Am Laptop im Ordner `NFC_DB` holen:
+
+```powershell
+scp gabriel@bolena.local:mqtt_ca.h include/mqtt_ca.h
+```
+
+Beide Dateien stehen in `.gitignore`. `secrets.h` ist in `.gitignore` und kommt nie ins
 Repository. Ohne die Datei bricht der Build mit einem Hinweis ab.
 
 Auf dem Pi muss das Terminal angelegt sein:

@@ -65,10 +65,11 @@ geflasht werden. Beides gehört in die Sicherung, aber nie ins Repository.
 | 8883 | Terminals im WLAN | TLS, Zertifikat der eigenen CA      |
 | 1883 | nur `localhost`   | keine, für den RFID-Dienst und Tests |
 
-Das CA-Zertifikat für die `secrets.h` der Terminals ausgeben:
+Das CA-Zertifikat für die Terminals als Header erzeugen und am Laptop per
+`scp` holen (Details im README von `NFC_DB`):
 
 ```bash
-sudo pi_server/deploy/ca-header.sh
+sudo pi_server/deploy/ca-header.sh > ~/mqtt_ca.h
 ```
 
 Das Server-Zertifikat enthält Hostname, `.local`-Name und die IPv4-Adressen des
