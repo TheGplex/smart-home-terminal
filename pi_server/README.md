@@ -89,7 +89,7 @@ journalctl -u sht-rfid -f
 Terminal:
 
 ```bash
-mosquitto_rr -h localhost -u terminal1 \
+mosquitto_rr -h localhost -u terminal1 -P 'PASSWORT' \
   -t sht/terminal/terminal1/rfid/request -e sht/terminal/terminal1/rfid/response \
   -m '{"req":1,"uid":"04A1B2C3"}'
 ```
