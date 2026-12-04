@@ -31,13 +31,12 @@ String hashUid(const card_reader::Uid& uid) {
 }
 
 bool loadSalt() {
-  File f = LittleFS.open(SALT_FILE, "r");
-  if (f && f.size() == SALT_LEN) {
-    f.read(salt, SALT_LEN);
-    f.close();
-    return true;
+  if (LittleFS.exists(SALT_FILE)) {
+    File f = LittleFS.open(SALT_FILE, "r");
+    bool ok = f && f.size() == SALT_LEN && f.read(salt, SALT_LEN) == SALT_LEN;
+    if (f) f.close();
+    if (ok) return true;
   }
-  if (f) f.close();
 
   esp_fill_random(salt, SALT_LEN);
   File w = LittleFS.open(SALT_FILE, "w");
@@ -49,7 +48,8 @@ bool loadSalt() {
 
 // Lädt die Datenbank. Fehlt die Datei oder ist sie kaputt, gibt es ein leeres Array.
 void load(JsonDocument& doc) {
-  File f = LittleFS.open(DB_FILE, "r");
+  File f;
+  if (LittleFS.exists(DB_FILE)) f = LittleFS.open(DB_FILE, "r");
   if (f) {
     DeserializationError err = deserializeJson(doc, f);
     f.close();
@@ -67,7 +67,7 @@ bool save(const JsonDocument& doc) {
   bool ok = serializeJson(doc, f) > 0;
   f.close();
   if (!ok) return false;
-  LittleFS.remove(DB_FILE);
+  if (LittleFS.exists(DB_FILE)) LittleFS.remove(DB_FILE);
   return LittleFS.rename(tmp, DB_FILE);
 }
 
@@ -135,7 +135,7 @@ size_t forEach(void (*fn)(const User&)) {
 }
 
 void wipe() {
-  LittleFS.remove(DB_FILE);
+  if (LittleFS.exists(DB_FILE)) LittleFS.remove(DB_FILE);
 }
 
 }  // namespace user_db
