@@ -15,8 +15,13 @@
 
 namespace {
 
+// Zeilenpuffer für die Konsole. Das Wokwi-Terminal schickt jedes Zeichen
+// einzeln und zeigt Getipptes nicht an, deshalb Echo und Zeilenende selbst.
+String inputLine;
+
 void handleCommand(String line) {
   line.trim();
+  if (line.isEmpty()) return;
   int sp = line.indexOf(' ');
   String cmd = sp < 0 ? line : line.substring(0, sp);
   String arg = sp < 0 ? "" : line.substring(sp + 1);
@@ -34,6 +39,27 @@ void handleCommand(String line) {
   }
 }
 
+void readConsole() {
+  while (Serial.available()) {
+    char c = static_cast<char>(Serial.read());
+    if (c == '\r' || c == '\n') {
+      if (!inputLine.isEmpty()) {
+        Serial.println();
+        handleCommand(inputLine);
+        inputLine = "";
+      }
+    } else if (c == '\b' || c == 127) {  // Rücktaste
+      if (!inputLine.isEmpty()) {
+        inputLine.remove(inputLine.length() - 1);
+        Serial.print("\b \b");
+      }
+    } else if (inputLine.length() < 64) {
+      inputLine += c;
+      Serial.print(c);
+    }
+  }
+}
+
 }  // namespace
 
 void setup() {
@@ -45,9 +71,7 @@ void setup() {
 }
 
 void loop() {
-  if (Serial.available()) {
-    handleCommand(Serial.readStringUntil('\n'));
-  }
+  readConsole();
   hal::loop();
   delay(5);
 }

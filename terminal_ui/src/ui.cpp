@@ -34,7 +34,8 @@ void hideOverlay(lv_timer_t*) {
 
 void onMenuClicked(lv_event_t* e) {
   const char* entry = static_cast<const char*>(lv_event_get_user_data(e));
-  Serial.printf("Menue: %s\n", entry);
+  Serial.print("Menue: ");
+  Serial.println(entry);  // println sendet \r\n, wie es Terminals erwarten
 }
 
 lv_obj_t* makeLabel(lv_obj_t* parent, const char* text, const lv_font_t* font, lv_color_t color) {
