@@ -1,0 +1,13 @@
+# Topic-Rechte für den Mosquitto-Broker
+# Ziel auf dem Pi: /etc/mosquitto/acl
+#
+# %u wird durch den MQTT-Benutzernamen ersetzt. Ein Terminal darf daher nur
+# unter seiner eigenen ID Anfragen senden und nur seine eigenen Antworten lesen.
+
+# Server-Dienst: darf alles unter sht/
+user server
+topic readwrite sht/#
+
+# Alle Terminals
+pattern write sht/terminal/%u/rfid/request
+pattern read sht/terminal/%u/rfid/response
