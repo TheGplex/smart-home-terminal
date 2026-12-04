@@ -11,14 +11,22 @@ MFRC522 rfid(RC522_SS, RC522_RST);
 
 bool begin() {
   SPI.begin(RC522_SCK, RC522_MISO, RC522_MOSI, RC522_SS);
-  rfid.PCD_Init();
-  delay(50);
-  uint8_t v = version();
-  return v != 0x00 && v != 0xFF;
+  reinit();
+  return healthy();
 }
 
 uint8_t version() {
   return rfid.PCD_ReadRegister(MFRC522::VersionReg);
+}
+
+bool healthy() {
+  uint8_t v = version();
+  return v != 0x00 && v != 0xFF;
+}
+
+void reinit() {
+  rfid.PCD_Init();
+  delay(50);
 }
 
 bool poll(Uid& uid) {

@@ -21,6 +21,30 @@ Enrollment enrollment{false, "", "", 0};
 
 constexpr unsigned long ENROLL_TIMEOUT_MS = 15000;
 
+// Der RC522 bleibt gelegentlich hängen. Er wird deshalb regelmäßig geprüft
+// und zusätzlich vorsorglich neu initialisiert.
+constexpr unsigned long READER_CHECK_MS = 2000;
+constexpr unsigned long READER_REINIT_MS = 60000;
+unsigned long lastReaderCheck = 0;
+unsigned long lastReaderReinit = 0;
+
+void watchReader() {
+  unsigned long now = millis();
+  if (now - lastReaderCheck < READER_CHECK_MS) return;
+  lastReaderCheck = now;
+
+  if (!card_reader::healthy()) {
+    Serial.printf("RC522 antwortet nicht (0x%02X), starte neu ...\n", card_reader::version());
+    card_reader::reinit();
+    lastReaderReinit = now;
+    Serial.println(card_reader::healthy() ? "RC522 wieder bereit." : "RC522 weiterhin tot, Verdrahtung pruefen.");
+  } else if (now - lastReaderReinit > READER_REINIT_MS) {
+    // Der Chip kann hängen und trotzdem eine gültige Version melden.
+    card_reader::reinit();
+    lastReaderReinit = now;
+  }
+}
+
 void printHelp() {
   Serial.println("Befehle:");
   Serial.println("  enroll <Name> [Rolle]  naechste Karte anlernen (Rolle: user)");
@@ -28,6 +52,7 @@ void printHelp() {
   Serial.println("  list                   alle Nutzer anzeigen");
   Serial.println("  del <Name>             Nutzer loeschen");
   Serial.println("  wipe                   alle Nutzer loeschen");
+  Serial.println("  reader                 RC522 pruefen und neu starten");
   Serial.println("  help                   diese Hilfe");
 }
 
@@ -63,6 +88,11 @@ void handleCommand(String line) {
     Serial.printf("%u Nutzer.\n", static_cast<unsigned>(n));
   } else if (cmd == "del") {
     Serial.println(user_db::remove(arg) ? "Geloescht." : "Nicht gefunden.");
+  } else if (cmd == "reader") {
+    Serial.printf("RC522 Version vorher: 0x%02X\n", card_reader::version());
+    card_reader::reinit();
+    Serial.printf("RC522 Version nach Neustart: 0x%02X (%s)\n", card_reader::version(),
+                  card_reader::healthy() ? "ok" : "keine Antwort");
   } else if (cmd == "wipe") {
     user_db::wipe();
     Serial.println("Alle Nutzer geloescht.");
@@ -123,6 +153,8 @@ void loop() {
   if (Serial.available()) {
     handleCommand(Serial.readStringUntil('\n'));
   }
+
+  watchReader();
 
   if (enrollment.pending && millis() - enrollment.since > ENROLL_TIMEOUT_MS) {
     enrollment.pending = false;

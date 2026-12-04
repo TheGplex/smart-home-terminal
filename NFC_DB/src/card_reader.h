@@ -18,6 +18,12 @@ bool begin();
 // Firmware-Version des RC522 (0x91/0x92 = echter Chip, 0x00/0xFF = Verdrahtungsfehler).
 uint8_t version();
 
+// true, wenn der Chip eine plausible Version meldet (nicht 0x00/0xFF).
+bool healthy();
+
+// Setzt den RC522 per Soft-Reset neu auf. Für einen hängenden Chip.
+void reinit();
+
 // Liest eine neu aufgelegte Karte. Dieselbe Karte wird erst nach dem Entfernen
 // und erneuten Auflegen wieder gemeldet.
 bool poll(Uid& uid);
