@@ -1,8 +1,8 @@
-"""Admin-Kommandozeile für Mitarbeiter, Karten und Terminals.
+"""Admin command line for employees, cards, terminals and sessions.
 
-Beispiele:
+Examples:
   python -m rfid_service.manage employee add Gabriel Bolena --role admin
-  python -m rfid_service.manage terminal add terminal1 "Eingang" --location "Raum 214"
+  python -m rfid_service.manage terminal add terminal1 "Entrance" --location "Room 214"
   python -m rfid_service.manage enroll --employee 1 --terminal terminal1
   python -m rfid_service.manage log
 """
@@ -19,56 +19,56 @@ from .db import Database
 
 
 def _yes_no(v: int) -> str:
-    return "ja" if v else "nein"
+    return "yes" if v else "no"
 
 
 def _local(ts: str) -> str:
-    return datetime.fromisoformat(ts).astimezone().strftime("%d.%m. %H:%M:%S")
+    return datetime.fromisoformat(ts).astimezone().strftime("%Y-%m-%d %H:%M:%S")
 
 
 def cmd_employee(db: Database, a: argparse.Namespace) -> None:
     if a.action == "add":
         emp_id = db.add_employee(a.first_name, a.last_name, a.role)
-        print(f"Mitarbeiter {emp_id} angelegt: {a.first_name} {a.last_name} ({a.role})")
+        print(f"Employee {emp_id} added: {a.first_name} {a.last_name} ({a.role})")
     elif a.action == "list":
-        print(f"{'ID':>3}  {'Name':<28} {'Rolle':<6} {'aktiv':<5} Karten")
+        print(f"{'ID':>3}  {'Name':<28} {'Role':<6} {'Active':<6} Cards")
         for e in db.list_employees():
             name = f"{e['first_name']} {e['last_name']}"
-            print(f"{e['id']:>3}  {name:<28} {e['role']:<6} {_yes_no(e['active']):<5} {e['cards']}")
+            print(f"{e['id']:>3}  {name:<28} {e['role']:<6} {_yes_no(e['active']):<6} {e['cards']}")
     else:
         ok = db.set_employee_active(a.id, a.action == "enable")
-        print("OK" if ok else f"Mitarbeiter {a.id} nicht gefunden", file=sys.stdout if ok else sys.stderr)
+        print("OK" if ok else f"Employee {a.id} not found", file=sys.stdout if ok else sys.stderr)
 
 
 def cmd_card(db: Database, a: argparse.Namespace) -> None:
     if a.action == "list":
-        print(f"{'ID':>3}  {'Mitarbeiter':<28} {'Bezeichnung':<14} aktiv")
+        print(f"{'ID':>3}  {'Employee':<28} {'Label':<14} Active")
         for c in db.list_cards(a.employee):
             name = f"{c['first_name']} {c['last_name']} ({c['employee_id']})"
             print(f"{c['id']:>3}  {name:<28} {c['label'] or '-':<14} {_yes_no(c['active'])}")
     else:
         ok = db.set_card_active(a.id, a.action == "unblock")
-        print("OK" if ok else f"Karte {a.id} nicht gefunden", file=sys.stdout if ok else sys.stderr)
+        print("OK" if ok else f"Card {a.id} not found", file=sys.stdout if ok else sys.stderr)
 
 
 def cmd_terminal(db: Database, a: argparse.Namespace) -> None:
     if a.action == "add":
         db.add_terminal(a.id, a.name, a.location)
-        print(f"Terminal {a.id} angelegt. MQTT-Benutzer {a.id} in Mosquitto nicht vergessen.")
+        print(f"Terminal {a.id} added. Remember to create the MQTT user {a.id} in Mosquitto.")
     elif a.action == "list":
-        print(f"{'ID':<12} {'Name':<20} {'Ort':<20} aktiv")
+        print(f"{'ID':<12} {'Name':<20} {'Location':<20} Active")
         for t in db.list_terminals():
             print(f"{t['id']:<12} {t['name']:<20} {t['location'] or '-':<20} {_yes_no(t['active'])}")
     else:
         ok = db.set_terminal_active(a.id, a.action == "enable")
-        print("OK" if ok else f"Terminal {a.id} nicht gefunden", file=sys.stdout if ok else sys.stderr)
+        print("OK" if ok else f"Terminal {a.id} not found", file=sys.stdout if ok else sys.stderr)
 
 
 def cmd_enroll(db: Database, a: argparse.Namespace) -> None:
     expires = db.start_enrollment(a.terminal, a.employee, a.label, a.ttl)
     print(
-        f"Karte an {a.terminal} auflegen, bis {expires.astimezone().strftime('%H:%M:%S')}. "
-        f"Ergebnis mit 'log' pruefen."
+        f"Present the card at {a.terminal} before {expires.astimezone().strftime('%H:%M:%S')}. "
+        f"Check the result with 'log'."
     )
 
 
@@ -76,17 +76,17 @@ def cmd_session(db: Database, a: argparse.Namespace) -> None:
     if a.action == "list":
         rows = db.list_sessions()
         if not rows:
-            print("Niemand angemeldet.")
+            print("Nobody is logged in.")
         for r in rows:
-            print(f"{r['terminal_id']:<12} {r['first_name']} {r['last_name']} ({r['employee_id']}), seit {_local(r['since'])}")
+            print(f"{r['terminal_id']:<12} {r['first_name']} {r['last_name']} ({r['employee_id']}), since {_local(r['since'])}")
     elif a.all:
-        print(f"{db.logout_all(reason='admin')} Person(en) abgemeldet.")
+        print(f"{db.logout_all(reason='admin')} person(s) logged out.")
     elif a.employee is not None:
         ok = db.logout(a.employee, reason="admin")
-        print("OK" if ok else f"Mitarbeiter {a.employee} ist nicht angemeldet",
+        print("OK" if ok else f"Employee {a.employee} is not logged in",
               file=sys.stdout if ok else sys.stderr)
     else:
-        print("Mitarbeiter-ID oder --all angeben", file=sys.stderr)
+        print("Give an employee ID or --all", file=sys.stderr)
 
 
 def cmd_log(db: Database, a: argparse.Namespace) -> None:
@@ -96,11 +96,11 @@ def cmd_log(db: Database, a: argparse.Namespace) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Verwaltung der RFID-Datenbank")
-    p.add_argument("--config", help="Pfad zur TOML-Konfiguration")
+    p = argparse.ArgumentParser(description="Manage the RFID database")
+    p.add_argument("--config", help="path to the TOML configuration")
     sub = p.add_subparsers(dest="command", required=True)
 
-    emp = sub.add_parser("employee", help="Mitarbeiter verwalten")
+    emp = sub.add_parser("employee", help="manage employees")
     emp_sub = emp.add_subparsers(dest="action", required=True)
     e_add = emp_sub.add_parser("add")
     e_add.add_argument("first_name")
@@ -111,17 +111,17 @@ def build_parser() -> argparse.ArgumentParser:
         emp_sub.add_parser(action).add_argument("id", type=int)
     emp.set_defaults(func=cmd_employee)
 
-    card = sub.add_parser("card", help="Karten verwalten")
+    card = sub.add_parser("card", help="manage cards")
     card_sub = card.add_subparsers(dest="action", required=True)
     card_sub.add_parser("list").add_argument("--employee", type=int)
     for action in ("block", "unblock"):
         card_sub.add_parser(action).add_argument("id", type=int)
     card.set_defaults(func=cmd_card)
 
-    term = sub.add_parser("terminal", help="Terminals verwalten")
+    term = sub.add_parser("terminal", help="manage terminals")
     term_sub = term.add_subparsers(dest="action", required=True)
     t_add = term_sub.add_parser("add")
-    t_add.add_argument("id", help="entspricht dem MQTT-Benutzernamen, z. B. terminal1")
+    t_add.add_argument("id", help="equals the MQTT user name, e.g. terminal1")
     t_add.add_argument("name")
     t_add.add_argument("--location")
     term_sub.add_parser("list")
@@ -129,22 +129,22 @@ def build_parser() -> argparse.ArgumentParser:
         term_sub.add_parser(action).add_argument("id")
     term.set_defaults(func=cmd_terminal)
 
-    enr = sub.add_parser("enroll", help="naechste Karte an einem Terminal einem Mitarbeiter zuordnen")
+    enr = sub.add_parser("enroll", help="assign the next card presented at a terminal to an employee")
     enr.add_argument("--employee", type=int, required=True)
     enr.add_argument("--terminal", required=True)
-    enr.add_argument("--label", help="z. B. 'Schluesselanhaenger'")
-    enr.add_argument("--ttl", type=int, default=60, help="Sekunden, Standard 60")
+    enr.add_argument("--label", help="e.g. 'key fob'")
+    enr.add_argument("--ttl", type=int, default=60, help="seconds, default 60")
     enr.set_defaults(func=cmd_enroll)
 
-    ses = sub.add_parser("session", help="Anmeldungen anzeigen oder beenden")
+    ses = sub.add_parser("session", help="show or end logins")
     ses_sub = ses.add_subparsers(dest="action", required=True)
     ses_sub.add_parser("list")
     s_out = ses_sub.add_parser("logout")
     s_out.add_argument("employee", type=int, nargs="?")
-    s_out.add_argument("--all", action="store_true", help="alle abmelden")
+    s_out.add_argument("--all", action="store_true", help="log out everyone")
     ses.set_defaults(func=cmd_session)
 
-    lg = sub.add_parser("log", help="letzte Zugriffe anzeigen")
+    lg = sub.add_parser("log", help="show recent access attempts")
     lg.add_argument("--limit", type=int, default=20)
     lg.set_defaults(func=cmd_log)
     return p
@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args.func(db, args)
     except sqlite3.IntegrityError as e:
-        print(f"Abgelehnt: {e}", file=sys.stderr)
+        print(f"Rejected: {e}", file=sys.stderr)
         return 1
     finally:
         db.close()

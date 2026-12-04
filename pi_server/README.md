@@ -1,33 +1,33 @@
-# pi_server: Zentrale auf dem Raspberry Pi
+# pi_server: central server on the Raspberry Pi
 
-Läuft auf einem Raspberry Pi 400 mit Raspberry Pi OS Lite (64-bit).
+Runs on a Raspberry Pi 400 with Raspberry Pi OS Lite (64-bit).
 
-| Dienst    | Aufgabe                                      | Stand       |
+| Service   | Purpose                                      | Status      |
 |-----------|----------------------------------------------|-------------|
-| Mosquitto | MQTT-Broker zwischen Terminals und Pi        | läuft       |
-| SQLite    | zentrale Mitarbeiter- und Kartendatenbank    | läuft       |
-| Python    | beantwortet RFID-Anfragen der Terminals (`sht-rfid`) | läuft |
-| Asterisk  | SIP-Telefonie zwischen den Terminals         | geplant     |
+| Mosquitto | MQTT broker between terminals and Pi         | running     |
+| SQLite    | central employee and card database           | running     |
+| Python    | answers the terminals' RFID requests (`sht-rfid`) | running |
+| Asterisk  | SIP telephony between the terminals          | planned     |
 
-## Netzwerk
+## Network
 
-Pi und Terminals hängen im Schul-WLAN `HTL-WLAN-IoT` (WPA2-Personal).
-Messung Laptop zu Pi im IoT-WLAN am 04.12.2026, früh am Morgen:
+Pi and terminals are on the school WLAN `HTL-WLAN-IoT` (WPA2-Personal).
+Measurement laptop to Pi on the IoT WLAN, 2026-12-04, early morning:
 
-| Messung                     | Ergebnis              |
+| Measurement                 | Result                |
 |-----------------------------|-----------------------|
-| TCP Laptop zu Pi            | 64 Mbit/s             |
-| TCP Pi zu Laptop            | 62 Mbit/s             |
-| UDP 200 kbit/s, 30 s        | Jitter 0,8 ms, 0 % Verlust |
-| Ping (Mittel/Max)           | 9 ms / 28 ms          |
+| TCP laptop to Pi            | 64 Mbit/s             |
+| TCP Pi to laptop            | 62 Mbit/s             |
+| UDP 200 kbit/s, 30 s        | jitter 0.8 ms, 0 % loss |
+| Ping (avg/max)              | 9 ms / 28 ms          |
 
-Die Geräte erreichen sich gegenseitig (keine Client Isolation). Ein Gespräch
-mit G.711 braucht etwa 87 kbit/s pro Richtung. Noch offen: Messung während
-des Unterrichts und Freigabe durch die Schul-IT.
+The devices can reach each other (no client isolation). A G.711 call needs
+about 87 kbit/s per direction. Still open: a measurement during lessons and
+approval by the school IT.
 
 ## Installation
 
-Repository auf den Pi klonen und das Installationsskript ausführen:
+Clone the repository on the Pi and run the install script:
 
 ```bash
 git clone https://github.com/TheGplex/smart-home-terminal.git
@@ -35,97 +35,97 @@ cd smart-home-terminal
 sudo pi_server/deploy/install.sh
 ```
 
-Das Skript richtet ein:
+The script sets up:
 
-| Was                         | Wo                                         |
+| What                        | Where                                      |
 |-----------------------------|--------------------------------------------|
-| Systembenutzer ohne Login   | `sht`                                      |
-| Python-Umgebung             | `/opt/sht/venv`                            |
-| Konfiguration               | `/etc/sht/rfid_service.toml`               |
-| Geheimnisse (0640, root:sht)| `/etc/sht/pepper`, `/etc/sht/mqtt_password`|
-| Datenbank                   | `/var/lib/sht/rfid.db`                     |
-| Broker-Konfiguration        | `/etc/mosquitto/conf.d/sht.conf`, `/etc/mosquitto/acl` |
-| eigene CA (nur root)        | `/etc/sht/tls/ca.key`, `/etc/sht/tls/ca.crt` |
-| TLS-Zertifikat des Brokers  | `/etc/mosquitto/certs/server.crt`, `server.key` |
-| Dienst                      | `sht-rfid.service`                         |
-| Admin-Befehl                | `/usr/local/bin/sht-admin`                 |
+| System user without login   | `sht`                                      |
+| Python environment          | `/opt/sht/venv`                            |
+| Configuration               | `/etc/sht/rfid_service.toml`               |
+| Secrets (0640, root:sht)    | `/etc/sht/pepper`, `/etc/sht/mqtt_password`|
+| Database                    | `/var/lib/sht/rfid.db`                     |
+| Broker configuration        | `/etc/mosquitto/conf.d/sht.conf`, `/etc/mosquitto/acl` |
+| Private CA (root only)      | `/etc/sht/tls/ca.key`, `/etc/sht/tls/ca.crt` |
+| Broker TLS certificate      | `/etc/mosquitto/certs/server.crt`, `server.key` |
+| Service                     | `sht-rfid.service`                         |
+| Admin command               | `/usr/local/bin/sht-admin`                 |
 
-Es kann nach jedem `git pull` erneut laufen. Pepper, MQTT-Passwort,
-Konfiguration und Datenbank werden dabei nie überschrieben.
+It can be run again after every `git pull`. Pepper, MQTT password,
+configuration and database are never overwritten.
 
-**Der Pepper (`/etc/sht/pepper`) darf nie verloren gehen oder sich ändern.**
-Ohne ihn passt keine angelernte Karte mehr. Dasselbe gilt für die CA
-(`/etc/sht/tls/ca.key` und `ca.crt`): Ohne sie müssen alle Terminals neu
-geflasht werden. Beides gehört in die Sicherung, aber nie ins Repository.
+**The pepper (`/etc/sht/pepper`) must never be lost or changed.**
+Without it no enrolled card matches anymore. The same applies to the CA
+(`/etc/sht/tls/ca.key` and `ca.crt`): without it all terminals have to be
+reflashed. Both belong in the backup, but never in the repository.
 
 ### TLS
 
-| Port | Wer               | Verschlüsselung                     |
+| Port | Who               | Encryption                          |
 |------|-------------------|-------------------------------------|
-| 8883 | Terminals im WLAN | TLS, Zertifikat der eigenen CA      |
-| 1883 | nur `localhost`   | keine, für den RFID-Dienst und Tests |
+| 8883 | terminals on WLAN | TLS, certificate from the private CA |
+| 1883 | `localhost` only  | none, for the RFID service and tests |
 
-Das CA-Zertifikat für die Terminals als Header erzeugen und am Laptop per
-`scp` holen (Details im README von `NFC_DB`):
+Create the CA certificate for the terminals as a header and fetch it on the
+laptop with `scp` (details in the `NFC_DB` README):
 
 ```bash
 sudo pi_server/deploy/ca-header.sh > ~/mqtt_ca.h
 ```
 
-Das Server-Zertifikat enthält Hostname, `.local`-Name und die IPv4-Adressen des
-Pi. Ändert sich die IP, neu ausstellen (die CA bleibt, die Terminals müssen
-nicht neu geflasht werden):
+The server certificate contains the host name, the `.local` name and the
+Pi's IPv4 addresses. If the IP changes, reissue it (the CA stays, the
+terminals do not need to be reflashed):
 
 ```bash
 sudo pi_server/deploy/make-certs.sh --renew
 sudo systemctl restart mosquitto
 ```
 
-Der Dienst meldet sich als MQTT-Benutzer `server` mit einem Zufallspasswort an.
-Terminals bekommen eigene Benutzer:
+The service logs in as MQTT user `server` with a random password.
+Terminals get their own users:
 
 ```bash
 sudo mosquitto_passwd /etc/mosquitto/passwd terminal1
 sudo systemctl restart mosquitto
-sht-admin terminal add terminal1 "Eingang" --location "Raum 214"
+sht-admin terminal add terminal1 "Entrance" --location "Room 214"
 ```
 
-## Verwaltung
+## Administration
 
 ```bash
 sht-admin employee add Gabriel Bolena --role admin
 sht-admin employee list
-sht-admin enroll --employee 1 --terminal terminal1   # nächste Karte dort zuordnen
+sht-admin enroll --employee 1 --terminal terminal1   # assign the next card there
 sht-admin card list
-sht-admin card block 3                                # verlorene Karte sperren
-sht-admin employee disable 2                          # Mitarbeiter sperren
-sht-admin session list                                # wer ist wo angemeldet
-sht-admin session logout 2                            # Person abmelden (--all: alle)
-sht-admin log                                         # letzte Zugriffe
+sht-admin card block 3                                # block a lost card
+sht-admin employee disable 2                          # disable an employee
+sht-admin session list                                # who is logged in where
+sht-admin session logout 2                            # log a person out (--all: everyone)
+sht-admin log                                         # recent access attempts
 ```
 
-Dienst und Logs:
+Service and logs:
 
 ```bash
 systemctl status sht-rfid
 journalctl -u sht-rfid -f
 ```
 
-## Ohne Terminal testen
+## Testing without a terminal
 
-`mosquitto_rr` schickt eine Anfrage und wartet auf die Antwort, wie ein
-Terminal, hier über TLS:
+`mosquitto_rr` sends a request and waits for the response, just like a
+terminal, here over TLS:
 
 ```bash
 sudo cp /etc/sht/tls/ca.crt /tmp/sht-ca.crt
-mosquitto_rr -h localhost -p 8883 --cafile /tmp/sht-ca.crt -u terminal1 -P 'PASSWORT' \
+mosquitto_rr -h localhost -p 8883 --cafile /tmp/sht-ca.crt -u terminal1 -P 'PASSWORD' \
   -t sht/terminal/terminal1/rfid/request -e sht/terminal/terminal1/rfid/response \
   -m '{"req":1,"uid":"04A1B2C3"}'
 ```
 
-Das Protokoll steht in [`docs/protocol.md`](docs/protocol.md).
+The protocol is described in [`docs/protocol.md`](docs/protocol.md).
 
-## Entwicklung
+## Development
 
 ```bash
 cd pi_server
@@ -134,16 +134,15 @@ pip install -e ".[dev]"
 pytest
 ```
 
-## Sicherheit
+## Security
 
-- Passwörter und die Datei `passwd` kommen **nicht** ins Repository.
-- Jedes Terminal darf per ACL nur seine eigenen Topics nutzen.
-- Karten-UIDs werden mit HMAC-SHA256 und dem Pepper gehasht, in Datenbank und
-  Log steht nie eine UID.
-- Der Dienst läuft als eigener Benutzer mit systemd-Härtung und darf nur in
-  `/var/lib/sht` schreiben.
-- Terminals sprechen nur TLS (Port 8883) mit dem Broker. Klartext auf 1883
-  ist nur lokal auf dem Pi erreichbar.
-- Die Terminals prüfen, ob das Zertifikat von der eigenen CA stammt und auf
-  ihren `MQTT_HOST` ausgestellt ist. Der CA-Schlüssel liegt nur für root lesbar
-  auf dem Pi.
+- Passwords and the `passwd` file are **not** stored in the repository.
+- Each terminal may only use its own topics (ACL).
+- Card UIDs are hashed with HMAC-SHA256 and the pepper; no UID is ever stored
+  in the database or the log.
+- The service runs as its own user with systemd hardening and may only write
+  to `/var/lib/sht`.
+- Terminals talk to the broker over TLS only (port 8883). Plain text on 1883
+  is reachable only locally on the Pi.
+- The terminals check that the certificate was issued by the private CA for
+  their `MQTT_HOST`. The CA key on the Pi is readable by root only.

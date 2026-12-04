@@ -83,14 +83,14 @@ def test_non_integer_req_is_dropped(db):
     assert ask(db, {"req": True, "uid": "DEADBEEF"})["req"] is None
 
 
-# ---------- Sitzungen ----------
+# ---------- Sessions ----------
 
 def session(db, payload, terminal="terminal1"):
     return process_session_request(db, terminal, json.dumps(payload).encode())
 
 
 def test_menu_logout(db):
-    ask(db, {"req": 1, "uid": "DEADBEEF"})  # anmelden
+    ask(db, {"req": 1, "uid": "DEADBEEF"})  # log in
     assert db.presence()[0]["online"]
     assert session(db, {"req": 2, "action": "logout", "employee": 1}) == {"req": 2, "result": "ok"}
     assert not db.presence()[0]["online"]
@@ -128,6 +128,6 @@ def test_auto_logout_due():
     evening = datetime(2026, 12, 4, 22, 0, 30)
     assert auto_logout_due(evening, at, None)
     assert auto_logout_due(evening, at, date(2026, 12, 3))
-    assert not auto_logout_due(evening, at, date(2026, 12, 4))          # heute schon
-    assert not auto_logout_due(datetime(2026, 12, 4, 21, 59), at, None)  # noch zu früh
-    assert not auto_logout_due(evening, None, None)                      # abgeschaltet
+    assert not auto_logout_due(evening, at, date(2026, 12, 4))          # already ran today
+    assert not auto_logout_due(datetime(2026, 12, 4, 21, 59), at, None)  # too early
+    assert not auto_logout_due(evening, None, None)                      # disabled

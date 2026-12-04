@@ -15,7 +15,7 @@ size_t peopleCount = 0;
 bool haveList = false;
 
 uint32_t nextReq = 1;
-uint32_t waitingFor = 0;  // 0 = keine offene Anfrage
+uint32_t waitingFor = 0;  // 0 = no open request
 bool answered = false;
 bool answerOk = false;
 String answerReason;
@@ -57,7 +57,7 @@ bool received() { return haveList; }
 
 bool logout(int employeeId, String& reason) {
   if (!net::connected()) {
-    reason = "keine Verbindung zum Pi";
+    reason = "no connection to the Pi";
     return false;
   }
 
@@ -75,7 +75,7 @@ bool logout(int employeeId, String& reason) {
   String topic = String("sht/terminal/") + net::terminalId() + "/session/request";
   if (!net::publish(topic.c_str(), payload)) {
     waitingFor = 0;
-    reason = "keine Verbindung zum Pi";
+    reason = "no connection to the Pi";
     return false;
   }
 
@@ -87,7 +87,7 @@ bool logout(int employeeId, String& reason) {
   waitingFor = 0;
 
   if (!answered) {
-    reason = "keine Antwort vom Pi";
+    reason = "no response from the Pi";
     return false;
   }
   reason = answerReason;

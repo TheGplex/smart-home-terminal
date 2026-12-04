@@ -2,25 +2,25 @@
 
 #include <Arduino.h>
 
-// WLAN- und MQTT-Verbindung zum Raspberry Pi.
-// Baut beide Verbindungen selbständig wieder auf, wenn sie abreißen.
+// WLAN and MQTT connection to the Raspberry Pi.
+// Re-establishes both connections on its own when they drop.
 namespace net {
 
 using MessageHandler = void (*)(const char* topic, const uint8_t* payload, unsigned int len);
 
-// Startet das WLAN. handler bekommt alle Antworten an dieses Terminal
-// (sht/terminal/<id>/+/response) und die Anwesenheit (sht/presence).
+// Starts the WLAN. handler receives all responses for this terminal
+// (sht/terminal/<id>/+/response) and the presence list (sht/presence).
 void begin(MessageHandler handler);
 
-// Muss regelmäßig aufgerufen werden: hält die Verbindungen und verarbeitet
-// eingehende Nachrichten.
+// Must be called regularly: keeps the connections alive and processes
+// incoming messages.
 void loop();
 
 bool connected();
 
 bool publish(const char* topic, const char* payload);
 
-// Terminal-ID = MQTT-Benutzername
+// terminal ID = MQTT user name
 const char* terminalId();
 
 void printStatus();

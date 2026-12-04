@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# Eigene CA und TLS-Zertifikat für den MQTT-Broker.
+# Private CA and TLS certificate for the MQTT broker.
 #
-#   sudo make-certs.sh          legt fehlende CA und Server-Zertifikat an
-#   sudo make-certs.sh --renew  stellt das Server-Zertifikat neu aus,
-#                               z. B. wenn der Pi eine neue IP hat
+#   sudo make-certs.sh          creates a missing CA and server certificate
+#   sudo make-certs.sh --renew  reissues the server certificate,
+#                               e.g. when the Pi got a new IP address
 #
-# Die CA bleibt bei --renew gleich. Die Terminals vertrauen nur dieser CA,
-# ein neues Server-Zertifikat braucht also kein neues Flashen.
-# Wird die CA gelöscht, müssen alle Terminals neu geflasht werden.
+# --renew keeps the CA. Terminals trust only this CA, so a new server
+# certificate does not require reflashing them.
+# If the CA is deleted, all terminals have to be reflashed.
 
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
-    echo "Bitte mit sudo ausfuehren." >&2
+    echo "Please run with sudo." >&2
     exit 1
 fi
 
-CA_DIR=/etc/sht/tls                 # CA-Schlüssel: nur root
-SRV_DIR=/etc/mosquitto/certs        # Server-Zertifikat: für Mosquitto lesbar
+CA_DIR=/etc/sht/tls                 # CA key: root only
+SRV_DIR=/etc/mosquitto/certs        # server certificate: readable by Mosquitto
 RENEW=0
 [[ "${1:-}" == "--renew" ]] && RENEW=1
 
@@ -25,7 +25,7 @@ install -d -o root -g root -m 0700 "$CA_DIR"
 install -d -m 0755 "$SRV_DIR"
 
 if [[ ! -f "$CA_DIR/ca.key" ]]; then
-    echo "Erzeuge CA ..."
+    echo "Creating CA ..."
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
         -keyout "$CA_DIR/ca.key" -out "$CA_DIR/ca.crt" -days 3650 \
         -subj "/CN=Smart-Home-Terminal CA" \
@@ -40,13 +40,13 @@ if [[ $RENEW -eq 1 || ! -f "$SRV_DIR/server.crt" ]]; then
     HOST="$(hostname)"
     SAN="DNS:$HOST.local,DNS:$HOST,DNS:localhost,IP:127.0.0.1"
     for ip in $(hostname -I); do
-        # nur IPv4. Die IP zusätzlich als DNS-Eintrag, weil die mbedTLS-Version
-        # des ESP32 IP-Einträge bei der Hostnamenprüfung nicht kennt. Nötig,
-        # wenn ein Terminal MQTT_HOST als IP statt als Namen eingetragen hat.
+        # IPv4 only. The IP is also added as a DNS entry because the ESP32's
+        # mbedTLS ignores IP entries when checking the host name. Needed when
+        # a terminal uses the IP instead of a name as MQTT_HOST.
         [[ "$ip" == *:* ]] || SAN+=",IP:$ip,DNS:$ip"
     done
 
-    echo "Erzeuge Server-Zertifikat fuer $SAN ..."
+    echo "Creating server certificate for $SAN ..."
     TMP="$(mktemp -d)"
     trap 'rm -rf "$TMP"' EXIT
     openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
@@ -59,5 +59,5 @@ if [[ $RENEW -eq 1 || ! -f "$SRV_DIR/server.crt" ]]; then
 
     install -o mosquitto -g mosquitto -m 0600 "$TMP/server.key" "$SRV_DIR/server.key"
     install -m 0644 "$TMP/server.crt" "$SRV_DIR/server.crt"
-    echo "Server-Zertifikat gueltig bis $(openssl x509 -enddate -noout -in "$SRV_DIR/server.crt" | cut -d= -f2)."
+    echo "Server certificate valid until $(openssl x509 -enddate -noout -in "$SRV_DIR/server.crt" | cut -d= -f2)."
 fi

@@ -1,10 +1,10 @@
-// NFC_DB: RFID-Zugangsprüfung für das Smart-Home-Terminal.
+// NFC_DB: RFID access control for the Smart Home Terminal.
 //
-// Ablauf: Karte auflegen -> UID lesen -> Anfrage per MQTT an den Pi
-//         -> angemeldet / abgemeldet / abgelehnt / angelernt.
-// Dieselbe Karte erneut auflegen meldet wieder ab.
-// Mitarbeiter und Karten werden auf dem Pi mit sht-admin verwaltet.
-// Diagnose über die serielle Konsole (115200 Baud), siehe printHelp().
+// Flow: present card -> read UID -> request to the Pi via MQTT
+//       -> logged in / logged out / denied / enrolled.
+// Presenting the same card again logs the person out.
+// Employees and cards are managed on the Pi with sht-admin.
+// Diagnostics via the serial console (115200 baud), see printHelp().
 
 #include <Arduino.h>
 
@@ -15,8 +15,8 @@
 
 namespace {
 
-// Der RC522 bleibt gelegentlich hängen. Er wird deshalb regelmäßig geprüft
-// und zusätzlich vorsorglich neu initialisiert.
+// The RC522 occasionally hangs. It is therefore checked regularly and also
+// re-initialized as a precaution.
 constexpr unsigned long READER_CHECK_MS = 2000;
 constexpr unsigned long READER_REINIT_MS = 60000;
 unsigned long lastReaderCheck = 0;
@@ -28,18 +28,18 @@ void watchReader() {
   lastReaderCheck = now;
 
   if (!card_reader::healthy()) {
-    Serial.printf("RC522 antwortet nicht (0x%02X), starte neu ...\n", card_reader::version());
+    Serial.printf("RC522 not responding (0x%02X), restarting ...\n", card_reader::version());
     card_reader::reinit();
     lastReaderReinit = now;
-    Serial.println(card_reader::healthy() ? "RC522 wieder bereit." : "RC522 weiterhin tot, Verdrahtung pruefen.");
+    Serial.println(card_reader::healthy() ? "RC522 ready again." : "RC522 still dead, check the wiring.");
   } else if (now - lastReaderReinit > READER_REINIT_MS) {
-    // Der Chip kann hängen und trotzdem eine gültige Version melden.
+    // The chip can hang and still report a valid version.
     card_reader::reinit();
     lastReaderReinit = now;
   }
 }
 
-// Verteilt eingehende MQTT-Nachrichten an das zuständige Modul.
+// Dispatches incoming MQTT messages to the responsible module.
 void onMessage(const char* topic, const uint8_t* payload, unsigned int len) {
   String t = topic;
   if (t == "sht/presence") {
@@ -53,15 +53,15 @@ void onMessage(const char* topic, const uint8_t* payload, unsigned int len) {
 
 void printPresence() {
   if (!presence::received()) {
-    Serial.println("Noch keine Anwesenheitsliste vom Pi.");
+    Serial.println("No presence list from the Pi yet.");
     return;
   }
   for (size_t i = 0; i < presence::count(); i++) {
     const presence::Person& p = presence::at(i);
     if (p.online) {
       bool here = p.terminal == net::terminalId();
-      Serial.printf("  %3d  %-20s angemeldet: %s%s\n", p.id, p.name.c_str(), p.place.c_str(),
-                    here ? " (hier)" : "");
+      Serial.printf("  %3d  %-20s logged in: %s%s\n", p.id, p.name.c_str(), p.place.c_str(),
+                    here ? " (here)" : "");
     } else {
       Serial.printf("  %3d  %-20s offline\n", p.id, p.name.c_str());
     }
@@ -69,13 +69,13 @@ void printPresence() {
 }
 
 void printHelp() {
-  Serial.println("Befehle:");
-  Serial.println("  status       WLAN, MQTT und Reader anzeigen");
-  Serial.println("  anwesend     wer ist wo angemeldet");
-  Serial.println("  abmelden ID  Person an diesem Terminal abmelden");
-  Serial.println("  reader       RC522 pruefen und neu starten");
-  Serial.println("  help         diese Hilfe");
-  Serial.println("Nutzer und Karten werden auf dem Pi verwaltet (sht-admin).");
+  Serial.println("Commands:");
+  Serial.println("  status       show WLAN, MQTT and reader");
+  Serial.println("  presence     who is logged in where");
+  Serial.println("  logout ID    log a person out at this terminal");
+  Serial.println("  reader       check and restart the RC522");
+  Serial.println("  help         this help");
+  Serial.println("Users and cards are managed on the Pi (sht-admin).");
 }
 
 void handleCommand(String line) {
@@ -85,26 +85,26 @@ void handleCommand(String line) {
   if (line == "status") {
     net::printStatus();
     Serial.printf("Reader:   Version 0x%02X (%s)\n", card_reader::version(),
-                  card_reader::healthy() ? "ok" : "keine Antwort");
-  } else if (line == "anwesend") {
+                  card_reader::healthy() ? "ok" : "no response");
+  } else if (line == "presence") {
     printPresence();
-  } else if (line.startsWith("abmelden")) {
-    int id = line.substring(8).toInt();
+  } else if (line.startsWith("logout")) {
+    int id = line.substring(6).toInt();
     if (id <= 0) {
-      Serial.println("Verwendung: abmelden ID (ID siehe 'anwesend')");
+      Serial.println("Usage: logout ID (see 'presence' for the ID)");
       return;
     }
     String reason;
     if (presence::logout(id, reason)) {
-      Serial.println("Abgemeldet.");
+      Serial.println("Logged out.");
     } else {
-      Serial.printf("Nicht abgemeldet: %s\n", reason.c_str());
+      Serial.printf("Not logged out: %s\n", reason.c_str());
     }
   } else if (line == "reader") {
-    Serial.printf("RC522 Version vorher: 0x%02X\n", card_reader::version());
+    Serial.printf("RC522 version before: 0x%02X\n", card_reader::version());
     card_reader::reinit();
-    Serial.printf("RC522 Version nach Neustart: 0x%02X (%s)\n", card_reader::version(),
-                  card_reader::healthy() ? "ok" : "keine Antwort");
+    Serial.printf("RC522 version after restart: 0x%02X (%s)\n", card_reader::version(),
+                  card_reader::healthy() ? "ok" : "no response");
   } else {
     printHelp();
   }
@@ -115,26 +115,26 @@ void showResult(const remote_auth::Result& r) {
   switch (r.status) {
     case Status::Granted:
       if (r.session == "logout") {
-        Serial.printf("ABGEMELDET: Auf Wiedersehen, %s\n", r.name.c_str());
+        Serial.printf("LOGGED OUT: Goodbye, %s\n", r.name.c_str());
       } else {
-        Serial.printf("ANGEMELDET: Willkommen, %s (%s)\n", r.name.c_str(), r.role.c_str());
+        Serial.printf("LOGGED IN: Welcome, %s (%s)\n", r.name.c_str(), r.role.c_str());
       }
       break;
     case Status::Enrolled:
-      Serial.printf("ANGELERNT: Karte gehoert jetzt %s (%s)\n", r.name.c_str(), r.role.c_str());
+      Serial.printf("ENROLLED: card now belongs to %s (%s)\n", r.name.c_str(), r.role.c_str());
       break;
     case Status::Denied:
-      // Der Grund dient nur der Fehlersuche. Auf dem Display steht später nur "abgelehnt".
-      Serial.printf("ABGELEHNT (%s)\n", r.reason.c_str());
+      // The reason is for debugging only. The display will only show "denied".
+      Serial.printf("DENIED (%s)\n", r.reason.c_str());
       break;
     case Status::Error:
-      Serial.printf("FEHLER vom Pi: %s\n", r.reason.c_str());
+      Serial.printf("ERROR from the Pi: %s\n", r.reason.c_str());
       break;
     case Status::Timeout:
-      Serial.println("ABGELEHNT: keine Antwort vom Pi");
+      Serial.println("DENIED: no response from the Pi");
       break;
     case Status::Offline:
-      Serial.println("ABGELEHNT: keine Verbindung zum Pi");
+      Serial.println("DENIED: no connection to the Pi");
       break;
   }
 }
@@ -147,14 +147,14 @@ void setup() {
   Serial.println("\nNFC_DB Terminal");
 
   if (!card_reader::begin()) {
-    Serial.printf("RC522 antwortet nicht (Version 0x%02X), Verdrahtung pruefen.\n",
+    Serial.printf("RC522 not responding (version 0x%02X), check the wiring.\n",
                   card_reader::version());
   } else {
-    Serial.printf("RC522 bereit (Version 0x%02X).\n", card_reader::version());
+    Serial.printf("RC522 ready (version 0x%02X).\n", card_reader::version());
   }
 
   net::begin(onMessage);
-  Serial.printf("Terminal %s, verbinde mit WLAN ...\n", net::terminalId());
+  Serial.printf("Terminal %s, connecting to WLAN ...\n", net::terminalId());
   printHelp();
 }
 

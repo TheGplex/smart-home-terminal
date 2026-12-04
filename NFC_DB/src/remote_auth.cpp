@@ -11,7 +11,7 @@ namespace {
 constexpr unsigned long TIMEOUT_MS = 3000;
 
 uint32_t nextReq = 1;
-uint32_t waitingFor = 0;  // 0 = keine offene Anfrage
+uint32_t waitingFor = 0;  // 0 = no open request
 bool answered = false;
 Result answer;
 
@@ -28,8 +28,8 @@ void onMessage(const char* topic, const uint8_t* payload, unsigned int len) {
   JsonDocument doc;
   if (deserializeJson(doc, reinterpret_cast<const char*>(payload), len)) return;
 
-  // Nur die Antwort auf die gerade offene Anfrage zählt. Verspätete
-  // Antworten auf alte Anfragen werden ignoriert.
+  // Only the response to the currently open request counts. Late
+  // responses to old requests are ignored.
   uint32_t req = doc["req"] | 0u;
   if (waitingFor == 0 || req != waitingFor) return;
 
@@ -47,7 +47,7 @@ Result check(const card_reader::Uid& uid) {
   }
 
   waitingFor = nextReq++;
-  if (nextReq == 0) nextReq = 1;  // 0 ist reserviert
+  if (nextReq == 0) nextReq = 1;  // 0 is reserved
   answered = false;
 
   JsonDocument doc;

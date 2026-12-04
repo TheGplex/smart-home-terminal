@@ -1,5 +1,5 @@
 [Unit]
-Description=Smart-Home-Terminal RFID-Dienst
+Description=Smart Home Terminal RFID service
 After=network-online.target mosquitto.service
 Wants=network-online.target
 
@@ -11,7 +11,7 @@ ExecStart=/opt/sht/venv/bin/python -m rfid_service.service
 Restart=on-failure
 RestartSec=5
 
-# Härtung: Der Dienst darf nur in sein Datenverzeichnis schreiben.
+# Hardening: the service may only write to its data directory.
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

@@ -2,8 +2,8 @@
 
 #include <Arduino.h>
 
-// Anwesenheit aller Mitarbeiter (vom Pi auf sht/presence) und Abmelden über
-// das Terminal. Protokoll: pi_server/docs/protocol.md
+// Presence of all employees (from the Pi on sht/presence) and logout via the
+// terminal. Protocol: pi_server/docs/protocol.md
 namespace presence {
 
 constexpr size_t MAX_PEOPLE = 32;
@@ -12,20 +12,20 @@ struct Person {
   int id;
   String name;
   bool online;
-  String terminal;  // nur wenn online
-  String place;     // Name des Terminals, nur wenn online
+  String terminal;  // only when online
+  String place;     // terminal name, only when online
 };
 
-// Verarbeitet sht/presence und sht/terminal/<id>/session/response.
+// Handles sht/presence and sht/terminal/<id>/session/response.
 void onPresence(const uint8_t* payload, unsigned int len);
 void onSessionResponse(const uint8_t* payload, unsigned int len);
 
 size_t count();
 const Person& at(size_t i);
-bool received();  // schon eine Liste vom Pi bekommen?
+bool received();  // already got a list from the Pi?
 
-// Meldet eine Person ab, die an diesem Terminal angemeldet ist. Wartet
-// höchstens 3 s auf die Bestätigung. reason bekommt bei false den Grund.
+// Logs out a person who is logged in at this terminal. Waits at most 3 s
+// for the confirmation. On false, reason receives the cause.
 bool logout(int employeeId, String& reason);
 
 }  // namespace presence

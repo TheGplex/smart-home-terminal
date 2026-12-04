@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Gibt das CA-Zertifikat als C-Header für das Terminal aus (include/mqtt_ca.h).
+# Prints the CA certificate as a C header for the terminal (include/mqtt_ca.h).
 #   sudo pi_server/deploy/ca-header.sh > ~/mqtt_ca.h
-# Danach am Laptop im Ordner NFC_DB:
-#   scp gabriel@bolena.local:mqtt_ca.h include/mqtt_ca.h
-# Das CA-Zertifikat ist nicht geheim, aber nur für diesen Pi gültig.
+# Then on the laptop, in the NFC_DB folder:
+#   scp <user>@<pi>.local:mqtt_ca.h include/mqtt_ca.h
+# The CA certificate is not secret, but only valid for this Pi.
 
 set -euo pipefail
 CA=/etc/sht/tls/ca.crt
 
 if [[ ! -r "$CA" ]]; then
-    echo "$CA nicht lesbar. Mit sudo ausfuehren bzw. erst install.sh laufen lassen." >&2
+    echo "$CA not readable. Run with sudo, or run install.sh first." >&2
     exit 1
 fi
 
-# Normale String-Literale statt eines Raw-Strings: Ein Raw-String über mehrere
-# Zeilen in #define kann der GCC der ESP32-Toolchain nicht.
+# Plain string literals instead of a raw string: the GCC of the ESP32
+# toolchain cannot handle a multi-line raw string inside #define.
 echo '#pragma once'
 echo '#define MQTT_CA_CERT \'
 sed -n '/-----BEGIN/,/-----END/p' "$CA" | tr -d '\r' | sed 's/.*/  "&\\n" \\/'

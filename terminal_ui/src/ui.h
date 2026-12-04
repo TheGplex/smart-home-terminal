@@ -3,25 +3,22 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Bildschirme des Terminals. Die übrige Firmware (RFID, Netz, später SIP)
-// meldet Zustände über diese Funktionen und bekommt Bedienaktionen über
-// die Handler zurück.
-//
-// Hinweis: Die eingebauten LVGL-Schriften enthalten keine Umlaute.
-// Texte deshalb vorerst ohne ä/ö/ü, eigene Schrift folgt.
+// Screens of the terminal. The rest of the firmware (RFID, network, later SIP)
+// reports state through these functions and receives user actions through
+// the handlers.
 namespace ui {
 
 enum class Result { Granted, LoggedOut, Enrolled, Denied, Offline, MessageSent };
 enum class Info { Terminal, Wlan, Mqtt, Reader };
 enum class VoiceAction { Start, Send, Cancel };
 
-// Eine Person aus der Anwesenheitsliste des Pi.
+// A person from the Pi's presence list.
 struct Person {
   int id;
   const char* name;
   bool online;
-  bool here;          // an diesem Terminal angemeldet
-  const char* place;  // Name des Terminals, nur wenn online
+  bool here;          // logged in at this terminal
+  const char* place;  // terminal name, only when online
 };
 
 using CallHandler = void (*)(int employeeId);
@@ -32,18 +29,18 @@ using BrightnessHandler = void (*)(uint8_t percent);
 
 void begin();
 
-// Zeigt ein Ergebnis 3 s lang über jedem Bildschirm.
-// name: Person bei Granted/LoggedOut/Enrolled, Empfänger bei MessageSent.
+// Shows a result for 3 s on top of any screen.
+// name: person for Granted/LoggedOut/Enrolled, recipient for MessageSent.
 void showResult(Result result, const char* name = nullptr);
 
-// Statuszeile auf der Startseite, z. B. "terminal1 | verbunden".
+// Status line on the home screen, e.g. "terminal1 | connected".
 void setStatus(const char* text);
 
-// Werte auf der Status-Seite.
+// Values on the status screen.
 void setInfo(Info field, const char* value);
 
-// Anwesenheitsliste. Die Texte werden kopiert. Aktualisiert Startseite,
-// Kontakte, Personenseite und Abmelden.
+// Presence list. The strings are copied. Updates the home screen,
+// contacts, person screen and logout screen.
 void setPeople(const Person* people, size_t count);
 
 void onCall(CallHandler handler);

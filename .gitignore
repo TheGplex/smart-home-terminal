@@ -1,4 +1,4 @@
-# Betriebssystem
+# Operating system
 .DS_Store
 Thumbs.db
 desktop.ini
@@ -7,7 +7,7 @@ desktop.ini
 *.swp
 *~
 
-# Zugangsdaten nie committen
+# Never commit credentials
 passwd
 *.pem
 *.key

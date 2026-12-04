@@ -1,21 +1,21 @@
 #pragma once
 
-// Zugangsdaten des Terminals.
+// Terminal credentials.
 //
-// Diese Datei als include/secrets.h kopieren und ausfüllen.
-// secrets.h steht in .gitignore und kommt nie ins Repository.
+// Copy this file to include/secrets.h and fill it in.
+// secrets.h is in .gitignore and never goes into the repository.
 
 #define WIFI_SSID "HTL-WLAN-IoT"
 #define WIFI_PASSWORD "..."
 
-// Hostname (".local" wird per mDNS aufgelöst) oder IP des Raspberry Pi
+// Host name (".local" is resolved via mDNS) or IP of the Raspberry Pi
 #define MQTT_HOST "bolena.local"
 #define MQTT_PORT 8883  // TLS
 
-// MQTT-Benutzer des Terminals. Ist gleichzeitig die Terminal-ID in den
-// Topics und muss auf dem Pi mit "sht-admin terminal add" freigeschaltet sein.
+// MQTT user of the terminal. Also the terminal ID in the topics; it must be
+// registered on the Pi with "sht-admin terminal add".
 #define MQTT_USER "terminal1"
 #define MQTT_PASSWORD "..."
 
-// Das CA-Zertifikat des Pi steht nicht hier, sondern in include/mqtt_ca.h
-// (wird auf dem Pi erzeugt, siehe README).
+// The Pi's CA certificate is not here but in include/mqtt_ca.h
+// (generated on the Pi, see README).

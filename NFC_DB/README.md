@@ -1,12 +1,12 @@
-# NFC_DB: RFID-Zugangsprüfung
+# NFC_DB: RFID access control
 
-Liest Karten mit einem RC522 (13,56 MHz, MIFARE/NTAG) und prüft sie per MQTT
-gegen die zentrale Mitarbeiterdatenbank auf dem Raspberry Pi
-(siehe [`pi_server/`](../pi_server)).
+Reads cards with an RC522 (13.56 MHz, MIFARE/NTAG) and checks them via MQTT
+against the central employee database on the Raspberry Pi
+(see [`pi_server/`](../pi_server)).
 
-## Verdrahtung
+## Wiring
 
-Den RC522 **nur mit 3,3 V** versorgen. IRQ bleibt frei.
+Power the RC522 **with 3.3 V only**. IRQ stays unconnected.
 
 | RC522    | LOLIN32 (`lolin32`) | ESP32-S3 (`esp32s3`) |
 |----------|---------------------|----------------------|
@@ -18,113 +18,112 @@ Den RC522 **nur mit 3,3 V** versorgen. IRQ bleibt frei.
 | MISO     | GPIO19              | GPIO13               |
 | RST      | GPIO22              | GPIO9                |
 
-Die Pins stehen in `platformio.ini` und lassen sich dort pro Board ändern.
+The pins are defined in `platformio.ini` and can be changed there per board.
 
-## Zugangsdaten
+## Credentials
 
-`include/secrets.example.h` nach `include/secrets.h` kopieren und WLAN sowie
-MQTT-Benutzer eintragen.
+Copy `include/secrets.example.h` to `include/secrets.h` and fill in the WLAN
+and MQTT user.
 
-Das CA-Zertifikat des Pi kommt in `include/mqtt_ca.h`. Auf dem Pi erzeugen:
+The Pi's CA certificate goes into `include/mqtt_ca.h`. Generate it on the Pi:
 
 ```bash
 sudo ~/smart-home-terminal/pi_server/deploy/ca-header.sh > ~/mqtt_ca.h
 ```
 
-Am Laptop im Ordner `NFC_DB` holen:
+Fetch it on the laptop in the `NFC_DB` folder:
 
 ```powershell
 scp gabriel@bolena.local:mqtt_ca.h include/mqtt_ca.h
 ```
 
-Beide Dateien stehen in `.gitignore`. `secrets.h` ist in `.gitignore` und kommt nie ins
-Repository. Ohne die Datei bricht der Build mit einem Hinweis ab.
+Both files are in `.gitignore` and never go into the repository. Without them
+the build stops with a hint.
 
-Auf dem Pi muss das Terminal angelegt sein:
+The terminal must be registered on the Pi:
 
 ```bash
 sudo mosquitto_passwd /etc/mosquitto/passwd terminal1
 sudo systemctl restart mosquitto
-sht-admin terminal add terminal1 "Eingang"
+sht-admin terminal add terminal1 "Entrance"
 ```
 
-`MQTT_HOST` darf ein `.local`-Name sein, er wird per mDNS aufgelöst. Klappt das
-im Netz nicht, die IP des Pi eintragen.
+`MQTT_HOST` may be a `.local` name; it is resolved via mDNS. If that does not
+work on the network, enter the Pi's IP.
 
-## Bauen und Flashen
+## Build and flash
 
 ```
 pio run -e lolin32 -t upload
 pio device monitor
 ```
 
-Für den S3 `-e esp32s3` verwenden. Standard ist `lolin32`.
+Use `-e esp32s3` for the S3. The default is `lolin32`.
 
-Beim Start meldet die Firmware die RC522-Version. `0x91` oder `0x92` heißt,
-der Chip antwortet. Bei `0x00` oder `0xFF` stimmt die Verdrahtung nicht.
-Nachbauten melden teils andere Werte und funktionieren trotzdem.
+At startup the firmware reports the RC522 version. `0x91` or `0x92` means the
+chip responds. `0x00` or `0xFF` means the wiring is wrong. Clones sometimes
+report other values and still work.
 
-## Bedienung
+## Usage
 
-Karte auflegen. Die Konsole (115200 Baud) zeigt das Ergebnis:
+Present a card. The console (115200 baud) shows the result:
 
-| Ausgabe                          | Bedeutung                                   |
+| Output                           | Meaning                                     |
 |----------------------------------|---------------------------------------------|
-| `ANGEMELDET: Willkommen, Gabriel B. (admin)` | Karte gültig, jetzt an diesem Terminal angemeldet |
-| `ABGEMELDET: Auf Wiedersehen, Gabriel B.` | dieselbe Karte erneut aufgelegt          |
-| `ANGELERNT: Karte gehoert jetzt ...` | Karte wurde dem vorgemerkten Mitarbeiter zugeordnet |
-| `ABGELEHNT (unknown_card)`       | unbekannt, gesperrt oder Mitarbeiter inaktiv |
-| `ABGELEHNT: keine Antwort vom Pi`| Pi antwortet nicht innerhalb von 3 s        |
-| `ABGELEHNT: keine Verbindung zum Pi` | keine WLAN- oder MQTT-Verbindung        |
+| `LOGGED IN: Welcome, Gabriel B. (admin)` | card valid, now logged in at this terminal |
+| `LOGGED OUT: Goodbye, Gabriel B.` | same card presented again                  |
+| `ENROLLED: card now belongs to ...` | card was assigned to the pending employee |
+| `DENIED (unknown_card)`          | unknown, blocked, or employee inactive      |
+| `DENIED: no response from the Pi`| the Pi did not answer within 3 s            |
+| `DENIED: no connection to the Pi`| no WLAN or MQTT connection                  |
 
-Scheitert die Verbindung mit `Status -2` und einem TLS-Fehlertext, passt meist
-das CA-Zertifikat nicht zum Pi oder der Port ist nicht 8883.
+If the connection fails with `state -2` and a TLS error text, the CA
+certificate usually does not match the Pi or the port is not 8883.
 
-Mitarbeiter anlegen, Karten anlernen und sperren läuft auf dem Pi:
+Adding employees and enrolling or blocking cards is done on the Pi:
 
 ```bash
 sht-admin employee add Gabriel Bolena --role admin
-sht-admin enroll --employee 1 --terminal terminal1   # dann Karte am Terminal auflegen
+sht-admin enroll --employee 1 --terminal terminal1   # then present the card at the terminal
 sht-admin log
 ```
 
-Konsolenbefehle zur Diagnose:
+Console commands for diagnostics:
 
-| Befehl   | Wirkung                              |
+| Command  | Effect                               |
 |----------|--------------------------------------|
-| `status` | WLAN (inkl. Signalstärke), MQTT, Reader |
-| `anwesend` | alle Mitarbeiter: wo angemeldet oder offline |
-| `abmelden ID` | Person an diesem Terminal abmelden (ID aus `anwesend`) |
-| `reader` | RC522 prüfen und neu starten         |
-| `help`   | Hilfe                                |
+| `status` | WLAN (incl. signal strength), MQTT, reader |
+| `presence` | all employees: where logged in, or offline |
+| `logout ID` | log a person out at this terminal (ID from `presence`) |
+| `reader` | check and restart the RC522          |
+| `help`   | help                                 |
 
-## Aufbau
+## Structure
 
-| Datei             | Aufgabe                                              |
+| File              | Purpose                                              |
 |-------------------|------------------------------------------------------|
-| `src/card_reader` | RC522 ansteuern, UIDs liefern, Selbstheilung         |
-| `src/net`         | WLAN und MQTT über TLS, automatischer Wiederaufbau   |
-| `src/remote_auth` | Kartenprüfung beim Pi, Antwort zuordnen, Timeout     |
-| `src/presence`    | Anwesenheitsliste vom Pi, Abmelden über das Terminal |
-| `src/main.cpp`    | Ablauf und Konsolenbefehle                           |
+| `src/card_reader` | drives the RC522, delivers UIDs, self-healing        |
+| `src/net`         | WLAN and MQTT over TLS, automatic reconnect          |
+| `src/remote_auth` | card check with the Pi, response matching, timeout   |
+| `src/presence`    | presence list from the Pi, logout via the terminal   |
+| `src/main.cpp`    | main flow and console commands                       |
 
-Das Protokoll steht in [`pi_server/docs/protocol.md`](../pi_server/docs/protocol.md).
-Die frühere lokale Datenbank auf LittleFS ist in der Git-Historie erhalten.
+The protocol is described in [`pi_server/docs/protocol.md`](../pi_server/docs/protocol.md).
+The earlier local database on LittleFS is preserved in the git history.
 
-## Sicherheit
+## Security
 
-- Das Terminal speichert keine Nutzer und keine Karten. Entschieden wird
-  nur auf dem Pi, wo die UID sofort mit HMAC-SHA256 gehasht wird.
-- Ohne Verbindung zum Pi wird jede Karte abgelehnt (fail closed).
-- Jedes Terminal hat einen eigenen MQTT-Benutzer und darf per ACL nur seine
-  eigenen Topics nutzen.
-- Die Verbindung zum Pi läuft nur über TLS (Port 8883). Das Terminal vertraut
-  nur der eigenen CA des Pi.
-- Die Gültigkeitsdaten des Zertifikats prüft der ESP32 nicht, weil er ohne
-  NTP keine Uhrzeit kennt.
-- **Grenzen:** Die UID ist kein Geheimnis: Bei MIFARE Classic lässt sie sich auf
-  eine andere Karte kopieren. Echten Schutz gegen geklonte Karten gibt nur
-  Challenge-Response (z. B. DESFire mit einem PN532).
-- Wer das Terminal in der Hand hat, kann WLAN- und MQTT-Passwort aus dem Flash
-  lesen. Ein gestohlenes Terminal wird deshalb auf dem Pi gesperrt
-  (`sht-admin terminal disable terminal1`, MQTT-Benutzer löschen).
+- The terminal stores no users and no cards. Decisions are made only on the
+  Pi, where the UID is hashed immediately with HMAC-SHA256.
+- Without a connection to the Pi every card is denied (fail closed).
+- Each terminal has its own MQTT user and may only use its own topics (ACL).
+- The connection to the Pi runs over TLS only (port 8883). The terminal
+  trusts only the Pi's private CA.
+- The ESP32 does not check the certificate's validity dates because it has no
+  clock without NTP.
+- **Limits:** the UID is not a secret; with MIFARE Classic it can be copied to
+  another card. Only challenge-response (e.g. DESFire with a PN532) protects
+  against cloned cards.
+- Anyone holding the terminal can read the WLAN and MQTT passwords from flash.
+  A stolen terminal is therefore disabled on the Pi
+  (`sht-admin terminal disable terminal1`, delete its MQTT user).

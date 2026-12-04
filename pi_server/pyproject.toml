@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "sht-rfid-service"
 version = "0.1.0"
-description = "Zentrale RFID-Zugangsprüfung für das Smart-Home-Terminal"
+description = "Central RFID access control for the Smart Home Terminal"
 requires-python = ">=3.11"
 dependencies = ["paho-mqtt>=2.0,<3"]
 

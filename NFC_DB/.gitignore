@@ -4,7 +4,7 @@
 .vscode/launch.json
 .vscode/ipch
 
-# Zugangsdaten
+# Credentials
 include/secrets.h
-# CA-Zertifikat des eigenen Pi (nicht geheim, aber nur dort gueltig)
+# CA certificate of your own Pi (not secret, but only valid there)
 include/mqtt_ca.h

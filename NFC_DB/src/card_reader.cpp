@@ -36,8 +36,8 @@ bool poll(Uid& uid) {
   uid.len = rfid.uid.size > MAX_UID_LEN ? MAX_UID_LEN : rfid.uid.size;
   memcpy(uid.bytes, rfid.uid.uidByte, uid.len);
 
-  // Karte in den HALT-Zustand versetzen: Sie meldet sich erst wieder,
-  // wenn sie aus dem Feld genommen und neu aufgelegt wird.
+  // Put the card into HALT state: it only responds again after it has
+  // left the field and been presented again.
   rfid.PICC_HaltA();
   rfid.PCD_StopCrypto1();
   return true;

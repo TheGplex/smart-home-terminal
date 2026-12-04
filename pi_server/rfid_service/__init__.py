@@ -1,1 +1,1 @@
-"""RFID-Zugangsprüfung des Smart-Home-Terminals (Server-Seite)."""
+"""RFID access control for the Smart Home Terminal (server side)."""

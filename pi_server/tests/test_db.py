@@ -99,7 +99,7 @@ def test_enrollment_expires(db):
 
 def test_enrollment_is_used_only_once(db):
     enroll(db, UID_A)
-    # zweite Karte ohne neues Vormerken wird nicht angelernt
+    # a second card without a new pending enrollment is not enrolled
     assert db.handle_card("terminal1", UID_B).reason == "unknown_card"
 
 
@@ -142,7 +142,7 @@ def test_response_message_format(db):
     assert msg == {"req": 18, "result": "denied", "reason": "unknown_card"}
 
 
-# ---------- Sitzungen ----------
+# ---------- Sessions ----------
 
 def test_card_toggles_login_and_logout(db):
     enroll(db, UID_A)

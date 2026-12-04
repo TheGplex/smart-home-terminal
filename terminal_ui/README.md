@@ -1,54 +1,54 @@
-# terminal_ui: Bedienoberfläche
+# terminal_ui: user interface
 
-LVGL 8.3 auf einem 2,8"-ILI9341 (240x320, Hochformat), bedient mit einem
-Drehencoder. Läuft im Wokwi-Simulator in VS Code und unverändert auf dem
-echten LOLIN32 mit Display.
+LVGL 8.3 on a 2.8" ILI9341 (240x320, portrait), operated with a rotary
+encoder. Runs in the Wokwi simulator in VS Code and unchanged on the real
+LOLIN32 with the display.
 
-Bildschirme:
+Screens:
 
-- **Start:** Titel, Statuszeile, "Karte auflegen" mit den hier angemeldeten
-  Personen und ein Menü (Kontakte, Abmelden, Status, Einstellungen)
-- **Kontakte:** alle Personen außer denen, die hier angemeldet sind.
-  Grünes Telefon = angemeldet, graues Briefsymbol = offline
-- **Person:** wo sie angemeldet ist; "Anrufen" nur wenn angemeldet,
-  "Sprachnachricht" immer
-- **Anruf / Sprachnachricht:** Auflegen bzw. Senden oder Abbrechen
-  (noch Demo, bis SIP und Mailboxen laufen)
-- **Abmelden:** nur die Personen, die an diesem Terminal angemeldet sind
-- **Status, Einstellungen:** Verbindungen, Helligkeit
-- **Ergebnis:** 3 s Vollbild über jedem Bildschirm: Willkommen, Bis bald,
-  Angelernt, Gesendet, Abgelehnt, keine Verbindung
+- **Home:** title, status line, "Present card" with the people logged in
+  here, and a menu (Contacts, Log out, Status, Settings)
+- **Contacts:** everyone except the people logged in here.
+  Green phone = logged in, grey envelope = offline
+- **Person:** where they are logged in; "Call" only when logged in,
+  "Voice message" always
+- **Call / Voice message:** Hang up, or Send / Cancel
+  (still a demo until SIP and mailboxes are in place)
+- **Log out:** only the people logged in at this terminal
+- **Status, Settings:** connections, brightness
+- **Result:** shown full screen for 3 s on top of any screen: Welcome,
+  Goodbye, Enrolled, Sent, Denied, no connection
 
-## Im Simulator starten
+## Running in the simulator
 
-1. In VS Code die Erweiterung **Wokwi Simulator** installieren.
-2. `F1` → **Wokwi: Request a new License** und im Browser bestätigen
-   (kostenloses Wokwi-Konto).
-3. Den Ordner `terminal_ui` in VS Code öffnen und bauen
-   (PlatformIO, Umgebung `esp32dev`).
-4. `diagram.json` öffnen oder `F1` → **Wokwi: Start Simulator**.
+1. Install the **Wokwi Simulator** extension in VS Code.
+2. `F1` → **Wokwi: Request a new License** and confirm in the browser
+   (free Wokwi account).
+3. Open the `terminal_ui` folder in VS Code and build it
+   (PlatformIO, environment `esp32dev`).
+4. Open `diagram.json` or `F1` → **Wokwi: Start Simulator**.
 
-Im Simulator:
+In the simulator:
 
-- Encoder drehen (Maus über dem Encoder, Pfeiltasten oder Klick auf die
-  Pfeile) wählt einen Menüeintrag, Klick auf den Encoder-Knopf bestätigt.
-- Bis RFID und MQTT eingebunden sind, spielt `main.cpp` die Zentrale mit vier
-  Demo-Personen nach. Befehle im Wokwi-Terminal:
+- Turning the encoder (mouse over the encoder, arrow keys, or clicking the
+  arrows) selects a menu entry; clicking the encoder button confirms.
+- Until RFID and MQTT are integrated, `main.cpp` simulates the central server
+  with four demo people. Commands in the Wokwi terminal:
 
-| Befehl          | Wirkung                                           |
+| Command         | Effect                                            |
 |-----------------|---------------------------------------------------|
-| `ok <Name>`     | Karte: Person meldet sich hier an (Willkommen)    |
-| `bye <Name>`    | Karte: Person meldet sich ab (Bis bald)           |
-| `online <Name>` | Person meldet sich an einem anderen Terminal an   |
-| `weg <Name>`    | Person ist offline                                |
-| `nein`          | Karte abgelehnt                                   |
-| `offline`       | keine Verbindung zur Zentrale                     |
+| `ok <name>`     | card: person logs in here (Welcome)               |
+| `bye <name>`    | card: person logs out (Goodbye)                   |
+| `online <name>` | person logs in at another terminal                |
+| `away <name>`   | person goes offline                               |
+| `deny`          | card denied                                       |
+| `offline`       | no connection to the server                       |
 
-Ein Vorname reicht, z. B. `online Mia`.
+A first name is enough, e.g. `online Mia`.
 
-## Verdrahtung
+## Wiring
 
-Gleich im Simulator (`diagram.json`) und am echten LOLIN32:
+Same in the simulator (`diagram.json`) and on the real LOLIN32:
 
 | Display (ILI9341) | ESP32  |   | Encoder (KY-040) | ESP32 |
 |-------------------|--------|---|------------------|-------|
@@ -61,23 +61,21 @@ Gleich im Simulator (`diagram.json`) und am echten LOLIN32:
 | DC (RS)           | GPIO16 |   |                  |       |
 | RESET             | GPIO17 |   |                  |       |
 
-Display und RC522 teilen sich später SCK/MOSI/MISO, jeder hat ein eigenes CS
+Display and RC522 will share SCK/MOSI/MISO, each with its own CS
 (RC522: GPIO5).
 
-## Aufbau
+## Structure
 
-| Datei         | Aufgabe                                              |
+| File          | Purpose                                              |
 |---------------|------------------------------------------------------|
-| `src/hal`     | TFT_eSPI und Encoder an LVGL anbinden                |
-| `src/ui`      | Bildschirme. Schnittstelle zur übrigen Firmware: `setPeople()` (Anwesenheit vom Pi), `showResult()` (Kartenergebnis), Handler für Anruf, Sprachnachricht, Abmelden, Helligkeit |
-| `src/main.cpp`| Demo-Zentrale und Konsolenbefehle                    |
+| `src/hal`     | connects TFT_eSPI and the encoder to LVGL            |
+| `src/ui`      | screens. Interface to the rest of the firmware: `setPeople()` (presence from the Pi), `showResult()` (card result), handlers for call, voice message, logout, brightness |
+| `src/main.cpp`| demo server and console commands                     |
 
-LVGL und TFT_eSPI werden komplett über `build_flags` in `platformio.ini`
-konfiguriert, es gibt keine `lv_conf.h` und keine `User_Setup.h`.
+LVGL and TFT_eSPI are configured entirely via `build_flags` in
+`platformio.ini`; there is no `lv_conf.h` and no `User_Setup.h`.
 
-## Bekannte Grenzen
+## Known limits
 
-- Die eingebauten LVGL-Schriften haben keine Umlaute. Für ä/ö/ü wird später
-  eine eigene Schrift mit dem LVGL-Font-Converter erzeugt.
-- Am echten Encoder prellen die Kontakte. Falls der Zähler springt, braucht
-  die ISR eine Entprellung.
+- The real encoder's contacts bounce. If the counter jumps, the ISR needs
+  debouncing.

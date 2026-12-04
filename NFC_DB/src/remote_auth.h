@@ -4,17 +4,17 @@
 
 #include "card_reader.h"
 
-// Prüft Karten über den RFID-Dienst auf dem Raspberry Pi.
+// Checks cards with the RFID service on the Raspberry Pi.
 // Protokoll: pi_server/docs/protocol.md
 namespace remote_auth {
 
 enum class Status {
-  Granted,   // Zutritt erlaubt
-  Enrolled,  // Karte wurde angelernt (vom Pi vorgemerkt)
-  Denied,    // Karte unbekannt oder gesperrt
-  Error,     // Pi hat die Anfrage abgelehnt
-  Timeout,   // keine Antwort innerhalb von 3 s
-  Offline,   // keine MQTT-Verbindung
+  Granted,   // access granted
+  Enrolled,  // card was enrolled (pending on the Pi)
+  Denied,    // card unknown or blocked
+  Error,     // the Pi rejected the request
+  Timeout,   // no response within 3 s
+  Offline,   // no MQTT connection
 };
 
 struct Result {
@@ -22,14 +22,14 @@ struct Result {
   String name;
   String role;
   String reason;
-  String session;  // bei Granted: "login" oder "logout"
+  String session;  // with Granted: "login" or "logout"
 };
 
-// Verarbeitet Antworten auf sht/terminal/<id>/rfid/response.
+// Handles responses on sht/terminal/<id>/rfid/response.
 void onMessage(const char* topic, const uint8_t* payload, unsigned int len);
 
-// Schickt die UID an den Pi und wartet höchstens 3 s auf die Antwort.
-// Ohne Antwort gilt die Karte als abgelehnt.
+// Sends the UID to the Pi and waits at most 3 s for the response.
+// Without a response the card counts as denied.
 Result check(const card_reader::Uid& uid);
 
 }  // namespace remote_auth

@@ -10,7 +10,7 @@ namespace {
 
 TFT_eSPI tft;
 
-// Zeichenpuffer für 20 Zeilen. LVGL rendert in Streifen, das spart RAM.
+// Draw buffer for 20 lines. LVGL renders in stripes, which saves RAM.
 constexpr uint32_t BUF_PIXELS = SCREEN_W * 20;
 lv_disp_draw_buf_t drawBuf;
 lv_color_t buf[BUF_PIXELS];
@@ -19,11 +19,11 @@ lv_indev_drv_t indevDrv;
 
 uint32_t lastTick = 0;
 
-// Encoder: Die ISR zählt Rastungen, LVGL holt sie in encoderRead() ab.
+// Encoder: the ISR counts detents, LVGL collects them in encoderRead().
 volatile int32_t encSteps = 0;
 
 void IRAM_ATTR onEncoderClk() {
-  // Bei fallender Flanke an CLK gibt DT die Richtung an.
+  // On a falling edge of CLK, DT gives the direction.
   encSteps += digitalRead(ENC_DT) ? 1 : -1;
 }
 
@@ -51,7 +51,7 @@ void encoderRead(lv_indev_drv_t*, lv_indev_data_t* data) {
 
 void begin() {
   tft.begin();
-  tft.setRotation(0);  // Hochformat 240x320
+  tft.setRotation(0);  // portrait 240x320
   tft.fillScreen(TFT_BLACK);
 
   pinMode(ENC_CLK, INPUT_PULLUP);
@@ -74,8 +74,8 @@ void begin() {
   indevDrv.read_cb = encoderRead;
   lv_indev_t* encoder = lv_indev_drv_register(&indevDrv);
 
-  // Alle danach erzeugten bedienbaren Widgets landen in dieser Gruppe
-  // und lassen sich mit dem Encoder auswählen.
+  // All interactive widgets created afterwards go into this group
+  // and can be selected with the encoder.
   lv_group_t* group = lv_group_create();
   lv_group_set_default(group);
   lv_indev_set_group(encoder, group);

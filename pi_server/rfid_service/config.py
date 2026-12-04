@@ -1,8 +1,8 @@
-"""Lädt die Konfiguration aus einer TOML-Datei.
+"""Loads the configuration from a TOML file.
 
-Geheimnisse (MQTT-Passwort, Pepper) stehen nicht in der TOML-Datei selbst,
-sondern in eigenen Dateien mit Rechten 0600. So kann die Konfiguration
-gelesen und versioniert werden, ohne die Geheimnisse preiszugeben.
+Secrets (MQTT password, pepper) are not stored in the TOML file itself but in
+separate files with restricted permissions. That way the configuration can be
+read and versioned without exposing the secrets.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ class Config:
     mqtt_password: str
     db_path: Path
     pepper: bytes
-    auto_logout: time | None  # abendliche Abmeldung aller, None = aus
+    auto_logout: time | None  # log everyone out each evening, None = off
 
 
 def _read_secret(path: str) -> str:
@@ -44,12 +44,12 @@ def load(path: str | Path | None = None) -> Config:
     try:
         auto_logout = time.fromisoformat(auto) if auto else None
     except ValueError as e:
-        raise SystemExit(f"sessions.auto_logout muss HH:MM sein, nicht {auto!r}") from e
+        raise SystemExit(f"sessions.auto_logout must be HH:MM, not {auto!r}") from e
 
     try:
         pepper = bytes.fromhex(_read_secret(db["pepper_file"]))
     except ValueError as e:
-        raise SystemExit("Pepper-Datei muss Hex enthalten (openssl rand -hex 32)") from e
+        raise SystemExit("pepper file must contain hex (openssl rand -hex 32)") from e
 
     return Config(
         mqtt_host=mqtt.get("host", "localhost"),

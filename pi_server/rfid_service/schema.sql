@@ -1,5 +1,5 @@
--- Zentrale Datenbank für die RFID-Zugangsprüfung (SQLite)
--- Zeitstempel: UTC im ISO-8601-Format
+-- Central database for RFID access control (SQLite)
+-- Timestamps: UTC in ISO 8601 format
 
 PRAGMA foreign_keys = ON;
 
@@ -12,8 +12,8 @@ CREATE TABLE IF NOT EXISTS employees (
     created_at  TEXT    NOT NULL
 );
 
--- Ein Mitarbeiter kann mehrere Karten haben. Gespeichert wird nur
--- HMAC-SHA256(pepper, UID), nie die UID selbst.
+-- An employee can have several cards. Only HMAC-SHA256(pepper, UID) is
+-- stored, never the UID itself.
 CREATE TABLE IF NOT EXISTS cards (
     id           INTEGER PRIMARY KEY,
     employee_id  INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS cards (
     created_at   TEXT    NOT NULL
 );
 
--- id entspricht dem MQTT-Benutzernamen des Terminals (z. B. terminal1).
+-- id equals the terminal's MQTT user name (e.g. terminal1).
 CREATE TABLE IF NOT EXISTS terminals (
     id          TEXT    PRIMARY KEY,
     name        TEXT    NOT NULL,
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS terminals (
     created_at  TEXT    NOT NULL
 );
 
--- Höchstens ein vorgemerktes Anlernen pro Terminal.
+-- At most one pending enrollment per terminal.
 CREATE TABLE IF NOT EXISTS pending_enrollments (
     terminal_id  TEXT    PRIMARY KEY REFERENCES terminals(id) ON DELETE CASCADE,
     employee_id  INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
@@ -40,8 +40,8 @@ CREATE TABLE IF NOT EXISTS pending_enrollments (
     expires_at   TEXT    NOT NULL
 );
 
--- Jeder Prüf- und Anlernversuch. Bewusst ohne Fremdschlüssel, damit das Log
--- erhalten bleibt, auch wenn Karten oder Mitarbeiter gelöscht werden.
+-- Every check and enrollment attempt. Deliberately without foreign keys, so
+-- the log survives when cards or employees are deleted.
 CREATE TABLE IF NOT EXISTS access_log (
     id           INTEGER PRIMARY KEY,
     ts           TEXT    NOT NULL,
@@ -55,8 +55,8 @@ CREATE TABLE IF NOT EXISTS access_log (
 
 CREATE INDEX IF NOT EXISTS idx_access_log_ts ON access_log(ts);
 
--- Wer ist gerade wo angemeldet. Eine Person ist höchstens an einem Terminal
--- angemeldet, an einem Terminal können mehrere Personen angemeldet sein.
+-- Who is currently logged in where. A person is logged in at one terminal
+-- at most; a terminal can host several people.
 CREATE TABLE IF NOT EXISTS sessions (
     employee_id  INTEGER PRIMARY KEY REFERENCES employees(id) ON DELETE CASCADE,
     terminal_id  TEXT    NOT NULL REFERENCES terminals(id) ON DELETE CASCADE,

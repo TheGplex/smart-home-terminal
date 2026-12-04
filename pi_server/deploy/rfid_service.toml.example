@@ -1,8 +1,7 @@
-# Konfiguration des RFID-Dienstes
-# Ziel auf dem Pi: /etc/sht/rfid_service.toml
+# Configuration of the RFID service
+# Target on the Pi: /etc/sht/rfid_service.toml
 #
-# Geheimnisse stehen in eigenen Dateien (Rechte 0640, Gruppe sht),
-# nicht hier.
+# Secrets live in separate files (mode 0640, group sht), not here.
 
 [mqtt]
 host = "localhost"
@@ -12,11 +11,11 @@ password_file = "/etc/sht/mqtt_password"
 
 [database]
 path = "/var/lib/sht/rfid.db"
-# HMAC-Schlüssel für die Karten-UIDs. NIE ändern oder löschen:
-# Alle angelernten Karten werden sonst ungültig.
+# HMAC key for the card UIDs. NEVER change or delete it:
+# all enrolled cards would become invalid.
 pepper_file = "/etc/sht/pepper"
 
 [sessions]
-# Jeden Abend zu dieser Uhrzeit (Ortszeit des Pi) alle abmelden.
-# Leer lassen ("") zum Abschalten.
+# Log everyone out every evening at this time (Pi local time).
+# Set to "" to disable.
 auto_logout = "22:00"

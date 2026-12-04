@@ -1,109 +1,107 @@
-# MQTT-Protokoll Terminal ↔ Pi
+# MQTT protocol terminal ↔ Pi
 
-Alle Topics beginnen mit `sht/`. Jedes Terminal meldet sich mit einem eigenen
-MQTT-Benutzer an (`terminal1`, `terminal2`, ...). Dieser Benutzername ist
-gleichzeitig die Terminal-ID in den Topics.
+All topics start with `sht/`. Each terminal logs in with its own MQTT user
+(`terminal1`, `terminal2`, ...). This user name is also the terminal ID in the
+topics.
 
-## RFID-Prüfung
+## RFID check
 
-| Richtung        | Topic                                  |
+| Direction       | Topic                                  |
 |-----------------|----------------------------------------|
 | Terminal → Pi   | `sht/terminal/<id>/rfid/request`       |
 | Pi → Terminal   | `sht/terminal/<id>/rfid/response`      |
 
-Nicht retained. Der Pi antwortet mit QoS 1. Die Terminals senden mit QoS 0,
-weil die Bibliothek PubSubClient nur so senden kann. Geht eine Anfrage
-verloren, greift der Timeout.
+Not retained. The Pi answers with QoS 1. The terminals publish with QoS 0
+because the PubSubClient library can only publish that way. If a request is
+lost, the timeout applies.
 
-### Anfrage
+### Request
 
 ```json
 {"req": 17, "uid": "04A1B2C3D4E5F6"}
 ```
 
-| Feld  | Typ    | Bedeutung                                                   |
+| Field | Type   | Meaning                                                     |
 |-------|--------|-------------------------------------------------------------|
-| `req` | Zahl   | vom Terminal fortlaufend vergeben, kommt in der Antwort zurück |
-| `uid` | String | Karten-UID als Hex, Großbuchstaben, ohne Trennzeichen, 4 bis 10 Byte |
+| `req` | number | sequence number chosen by the terminal, echoed in the response |
+| `uid` | string | card UID as hex, upper case, no separators, 4 to 10 bytes   |
 
-### Antwort
+### Response
 
 ```json
 {"req": 17, "result": "granted", "name": "Gabriel B.", "role": "admin", "session": "login"}
 ```
 
-| `result`     | Bedeutung                                            | `name`/`role` |
+| `result`     | Meaning                                              | `name`/`role` |
 |--------------|------------------------------------------------------|---------------|
-| `granted`    | Karte gültig, Mitarbeiter aktiv; `session` sagt, ob angemeldet (`login`) oder abgemeldet (`logout`) wurde | ja |
-| `denied`     | unbekannt, gesperrt oder Mitarbeiter inaktiv         | nein          |
-| `enrolled`   | Karte wurde dem vorgemerkten Mitarbeiter zugeordnet  | ja            |
-| `error`      | Anfrage ungültig oder Terminal nicht freigeschaltet  | nein          |
+| `granted`    | card valid, employee active; `session` says whether the person was logged in (`login`) or out (`logout`) | yes |
+| `denied`     | unknown, blocked, or employee inactive               | no            |
+| `enrolled`   | card was assigned to the pending employee            | yes           |
+| `error`      | invalid request or terminal not registered           | no            |
 
-Bei `denied` und `error` steht in `reason` ein kurzer Grund für Logs und Display.
-Das Terminal zeigt bei `denied` nur "abgelehnt" an, Details bleiben im Log auf
-dem Pi.
+With `denied` and `error`, `reason` holds a short reason for logs and the
+display. On `denied` the terminal only shows "denied"; details stay in the
+log on the Pi.
 
-Kommt innerhalb von 3 s keine Antwort, gilt die Karte als abgelehnt
-(Pi nicht erreichbar).
+If no response arrives within 3 s, the card counts as denied (Pi not
+reachable).
 
-## Anmelden und Abmelden
+## Login and logout
 
-Eine gültige Karte meldet ihre Person am Terminal an. Dieselbe Karte am selben
-Terminal erneut auflegen meldet sie wieder ab. Wer sich an einem anderen
-Terminal anmeldet, wird am bisherigen automatisch abgemeldet: Eine Person ist
-immer nur an einem Terminal angemeldet, an einem Terminal können aber mehrere
-Personen angemeldet sein.
+A valid card logs its person in at the terminal. Presenting the same card at
+the same terminal again logs them out. Logging in at another terminal logs the
+person out at the previous one: a person is always logged in at one terminal
+only, but a terminal can host several people.
 
-Weitere Wege zum Abmelden:
+Other ways to log out:
 
-- **Menü am Terminal:** Anfrage an `sht/terminal/<id>/session/request`
+- **Terminal menu:** request on `sht/terminal/<id>/session/request`
 
   ```json
   {"req": 5, "action": "logout", "employee": 3}
   ```
 
-  Antwort auf `sht/terminal/<id>/session/response`: `{"req": 5, "result": "ok"}`
-  oder `{"req": 5, "result": "error", "reason": "not_logged_in_here"}`. Ein
-  Terminal kann nur Personen abmelden, die bei ihm angemeldet sind.
-- **Automatisch** jeden Abend zur Uhrzeit `sessions.auto_logout` in der
-  Konfiguration (Standard 22:00). Startet der Dienst erst nach dieser Uhrzeit,
-  meldet er erst am nächsten Abend ab.
-- **Admin auf dem Pi:** `sht-admin session logout <id>` oder `--all`
+  Response on `sht/terminal/<id>/session/response`: `{"req": 5, "result": "ok"}`
+  or `{"req": 5, "result": "error", "reason": "not_logged_in_here"}`. A
+  terminal can only log out people who are logged in there.
+- **Automatically** every evening at `sessions.auto_logout` from the
+  configuration (default 22:00). If the service starts after that time, it
+  logs everyone out on the next evening.
+- **Admin on the Pi:** `sht-admin session logout <id>` or `--all`
 
-## Anwesenheit
+## Presence
 
-Der Pi veröffentlicht auf `sht/presence` (QoS 1, **retained**) alle aktiven
-Mitarbeiter mit ihrem Status, sobald sich etwas ändert:
+Whenever something changes, the Pi publishes all active employees with their
+status on `sht/presence` (QoS 1, **retained**):
 
 ```json
 {"people": [
-  {"id": 1, "name": "Gabriel B.", "online": true, "terminal": "terminal1", "place": "Eingang"},
+  {"id": 1, "name": "Gabriel B.", "online": true, "terminal": "terminal1", "place": "Entrance"},
   {"id": 3, "name": "Mia K.", "online": false}
 ]}
 ```
 
-Weil die Nachricht retained ist, bekommt ein Terminal die aktuelle Liste sofort
-beim Abonnieren, auch direkt nach dem Einschalten. Terminals dürfen sie nur
-lesen.
+Because the message is retained, a terminal gets the current list as soon as
+it subscribes, even right after power-up. Terminals may only read it.
 
-## Anlernen
+## Enrollment
 
-Das Terminal kennt keinen eigenen Anlernmodus. Ein Admin merkt auf dem Pi einen
-Mitarbeiter für ein bestimmtes Terminal vor:
+The terminal has no enrollment mode of its own. An admin marks an employee as
+pending for a specific terminal on the Pi:
 
 ```bash
-python -m rfid_service.manage enroll --employee 3 --terminal terminal1
+sht-admin enroll --employee 3 --terminal terminal1
 ```
 
-Die nächste Karte, die an diesem Terminal innerhalb von 60 s aufgelegt wird,
-wird diesem Mitarbeiter zugeordnet. Das Terminal bekommt `enrolled` zurück.
+The next card presented at that terminal within 60 s is assigned to this
+employee. The terminal receives `enrolled`.
 
-## Sicherheit
+## Security
 
-- Die Mosquitto-ACL (`mosquitto/acl`) erlaubt jedem Terminal nur seine eigenen
-  Anfrage- und Antwort-Topics und auf `sht/presence` nur Lesen. Ein Terminal
-  kann sich also weder als anderes ausgeben noch die Anwesenheit fälschen.
-- Die UID wird auf dem Pi sofort mit HMAC-SHA256 und einem geheimen Pepper
-  gehasht. In Datenbank und Log steht nie die UID selbst.
-- Terminals verbinden sich nur über TLS auf Port 8883 und vertrauen nur der
-  eigenen CA des Pi. Port 1883 (Klartext) ist nur lokal auf dem Pi erreichbar.
+- The Mosquitto ACL (`mosquitto/acl`) only allows each terminal its own
+  request and response topics, and read-only access to `sht/presence`. A
+  terminal can neither impersonate another one nor forge presence.
+- The Pi hashes the UID immediately with HMAC-SHA256 and a secret pepper. The
+  UID itself never appears in the database or the log.
+- Terminals connect only via TLS on port 8883 and trust only the Pi's private
+  CA. Port 1883 (plain text) is reachable only locally on the Pi.

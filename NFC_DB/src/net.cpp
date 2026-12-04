@@ -8,17 +8,17 @@
 #if __has_include("secrets.h")
 #include "secrets.h"
 #else
-#error "include/secrets.h fehlt: include/secrets.example.h kopieren und ausfuellen"
+#error "include/secrets.h missing: copy include/secrets.example.h and fill it in"
 #endif
 
-// CA-Zertifikat des Pi, wird auf dem Pi erzeugt und per scp geholt
-// (siehe README). Alternativ darf MQTT_CA_CERT auch in secrets.h stehen.
+// The Pi's CA certificate, generated on the Pi and fetched with scp
+// (see README). Alternatively MQTT_CA_CERT may be defined in secrets.h.
 #if __has_include("mqtt_ca.h")
 #include "mqtt_ca.h"
 #endif
 
 #ifndef MQTT_CA_CERT
-#error "include/mqtt_ca.h fehlt: auf dem Pi ca-header.sh ausfuehren und per scp holen (siehe README)"
+#error "include/mqtt_ca.h missing: run ca-header.sh on the Pi and fetch it with scp (see README)"
 #endif
 
 namespace net {
@@ -27,17 +27,17 @@ namespace {
 
 constexpr unsigned long MQTT_RETRY_MS = 5000;
 constexpr uint32_t MDNS_TIMEOUT_MS = 2000;
-// Ohne Begrenzung wartet der TLS-Handshake bis zu 120 s, wenn der Pi hängt.
+// Without a limit the TLS handshake waits up to 120 s if the Pi hangs.
 constexpr unsigned long TLS_HANDSHAKE_TIMEOUT_S = 5;
 
-// Verbindung nur über TLS. Der Pi muss ein Zertifikat der eigenen CA für
-// MQTT_HOST vorweisen, sonst kommt keine Verbindung zustande.
+// TLS-only connection. The Pi must present a certificate from the private CA
+// issued for MQTT_HOST, otherwise no connection is established.
 //
-// Warum die eigene Klasse: PubSubClient verbindet per IP, weil wir den Namen
-// selbst per mDNS auflösen. Arduino-ESP32 2.x setzt bei einer Verbindung per
-// IP als Hostnamen für die Zertifikatsprüfung aber nicht die IP ein, sondern
-// den Text des CA-Zertifikats, und die Prüfung scheitert immer. Hier wird
-// stattdessen MQTT_HOST übergeben, der im Zertifikat des Pi steht.
+// Why a subclass: PubSubClient connects by IP because we resolve the name
+// ourselves via mDNS. For an IP connection, Arduino-ESP32 2.x does not use the
+// IP as the host name for certificate verification but the text of the CA
+// certificate, so verification always fails. Here MQTT_HOST, which is in the
+// Pi's certificate, is passed instead.
 class BrokerClient : public WiFiClientSecure {
  public:
   using WiFiClientSecure::connect;
@@ -59,15 +59,15 @@ void onMessage(char* topic, byte* payload, unsigned int len) {
   if (handler) handler(topic, payload, len);
 }
 
-// Löst MQTT_HOST auf. ".local"-Namen gehen über mDNS, weil der normale
-// DNS-Resolver des ESP32 sie nicht kennt.
+// Resolves MQTT_HOST. ".local" names go through mDNS because the ESP32's
+// regular DNS resolver does not handle them.
 bool resolveBroker(IPAddress& ip) {
   String host = MQTT_HOST;
   if (host.endsWith(".local")) {
     if (!mdnsStarted) mdnsStarted = MDNS.begin(MQTT_USER);
     ip = MDNS.queryHost(host.substring(0, host.length() - 6), MDNS_TIMEOUT_MS);
-    // 0.0.0.0 = nicht gefunden. Vergleich über den String, weil sich die
-    // IPAddress-Operatoren zwischen Arduino-Core 2.x und 3.x unterscheiden.
+    // 0.0.0.0 = not found. Compared as a string because the IPAddress
+    // operators differ between Arduino core 2.x and 3.x.
     return ip.toString() != "0.0.0.0";
   }
   return WiFi.hostByName(MQTT_HOST, ip) == 1;
@@ -76,7 +76,7 @@ bool resolveBroker(IPAddress& ip) {
 void connectMqtt() {
   IPAddress ip;
   if (!resolveBroker(ip)) {
-    Serial.printf("Broker %s nicht gefunden.\n", MQTT_HOST);
+    Serial.printf("Broker %s not found.\n", MQTT_HOST);
     return;
   }
   mqtt.setServer(ip, MQTT_PORT);
@@ -85,13 +85,13 @@ void connectMqtt() {
   if (mqtt.connect(clientId.c_str(), MQTT_USER, MQTT_PASSWORD)) {
     mqtt.subscribe(responseTopic.c_str(), 1);
     mqtt.subscribe("sht/presence", 1);
-    Serial.printf("MQTT verbunden mit %s (%s), TLS.\n", MQTT_HOST, ip.toString().c_str());
+    Serial.printf("MQTT connected to %s (%s), TLS.\n", MQTT_HOST, ip.toString().c_str());
   } else {
-    // -2 = TCP/TLS gescheitert (falsche CA, falscher Port, Pi nicht erreichbar)
-    //  4/5 = Benutzer oder Passwort falsch / nicht berechtigt
+    // -2 = TCP/TLS failed (wrong CA, wrong port, Pi unreachable)
+    //  4/5 = wrong user or password / not authorized
     char err[96] = "";
     wifiClient.lastError(err, sizeof(err));
-    Serial.printf("MQTT-Verbindung fehlgeschlagen (Status %d%s%s).\n", mqtt.state(),
+    Serial.printf("MQTT connection failed (state %d%s%s).\n", mqtt.state(),
                   err[0] ? ", TLS: " : "", err);
   }
 }
@@ -100,7 +100,7 @@ void connectMqtt() {
 
 void begin(MessageHandler h) {
   handler = h;
-  // Alle Antworten an dieses Terminal (rfid, session, ...)
+  // All responses for this terminal (rfid, session, ...)
   responseTopic = String("sht/terminal/") + MQTT_USER + "/+/response";
 
   WiFi.mode(WIFI_STA);
@@ -111,7 +111,7 @@ void begin(MessageHandler h) {
   wifiClient.setHandshakeTimeout(TLS_HANDSHAKE_TIMEOUT_S);
 
   mqtt.setCallback(onMessage);
-  // Die Anwesenheitsliste enthält alle Mitarbeiter, daher großzügig.
+  // The presence list contains all employees, hence generous.
   mqtt.setBufferSize(4096);
   mqtt.setKeepAlive(15);
 }
@@ -121,9 +121,9 @@ void loop() {
   if (wifiUp != wasWifiConnected) {
     wasWifiConnected = wifiUp;
     if (wifiUp) {
-      Serial.printf("WLAN verbunden, IP %s.\n", WiFi.localIP().toString().c_str());
+      Serial.printf("WLAN connected, IP %s.\n", WiFi.localIP().toString().c_str());
     } else {
-      Serial.println("WLAN getrennt.");
+      Serial.println("WLAN disconnected.");
     }
   }
   if (!wifiUp) return;
@@ -156,9 +156,9 @@ void printStatus() {
     Serial.printf("WLAN:     %s, IP %s, Signal %d dBm\n", WIFI_SSID,
                   WiFi.localIP().toString().c_str(), WiFi.RSSI());
   } else {
-    Serial.printf("WLAN:     nicht verbunden (%s)\n", WIFI_SSID);
+    Serial.printf("WLAN:     not connected (%s)\n", WIFI_SSID);
   }
-  Serial.printf("MQTT:     %s, Broker %s:%d (TLS)\n", mqtt.connected() ? "verbunden" : "getrennt",
+  Serial.printf("MQTT:     %s, Broker %s:%d (TLS)\n", mqtt.connected() ? "connected" : "disconnected",
                 MQTT_HOST, MQTT_PORT);
   Serial.printf("Terminal: %s\n", MQTT_USER);
 }

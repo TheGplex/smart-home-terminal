@@ -1,7 +1,7 @@
-"""Datenbankschicht für die RFID-Zugangsprüfung.
+"""Database layer for RFID access control.
 
-Die Kernfunktion ist handle_card(): Sie bekommt Terminal-ID und UID und
-entscheidet über Zutritt oder Anlernen. Jede Entscheidung landet im access_log.
+The core function is handle_card(): given a terminal ID and a card UID it
+decides on access or enrollment. Every decision is written to access_log.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from pathlib import Path
 
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
 
-# 4, 7 oder 10 Byte UID -> 8 bis 20 Hex-Zeichen
+# 4, 7 or 10 byte UID -> 8 to 20 hex characters
 _UID_RE = re.compile(r"^(?:[0-9A-F]{2}){4,10}$")
 
 ENROLL_TTL_SECONDS = 60
@@ -28,7 +28,7 @@ class CardResult:
     name: str | None = None
     role: str | None = None
     reason: str | None = None
-    session: str | None = None  # bei granted: login | logout
+    session: str | None = None  # with granted: login | logout
 
     def to_message(self, req: int | None) -> dict:
         msg: dict = {"req": req, "result": self.result}
@@ -51,21 +51,21 @@ def _iso(ts: datetime) -> str:
 
 
 def display_name(first: str, last: str) -> str:
-    """Kurzname fürs Display, z. B. 'Gabriel B.'"""
+    """Short name for the display, e.g. 'Gabriel B.'"""
     return f"{first} {last[:1]}." if last else first
 
 
 def normalize_uid(uid: str) -> str:
     uid = uid.strip().upper().replace(":", "").replace(" ", "")
     if not _UID_RE.match(uid):
-        raise ValueError("ungueltige UID")
+        raise ValueError("invalid UID")
     return uid
 
 
 class Database:
     def __init__(self, path: str | Path, pepper: bytes):
         if len(pepper) < 16:
-            raise ValueError("Pepper muss mindestens 16 Byte lang sein")
+            raise ValueError("pepper must be at least 16 bytes long")
         self._pepper = pepper
         self.conn = sqlite3.connect(str(path))
         self.conn.row_factory = sqlite3.Row
@@ -82,7 +82,7 @@ class Database:
         raw = bytes.fromhex(normalize_uid(uid))
         return hmac.new(self._pepper, raw, hashlib.sha256).hexdigest()
 
-    # ---------- Mitarbeiter ----------
+    # ---------- Employees ----------
 
     def add_employee(self, first_name: str, last_name: str, role: str = "user") -> int:
         with self.conn:
@@ -108,7 +108,7 @@ class Database:
                 self.conn.execute("DELETE FROM sessions WHERE employee_id = ?", (employee_id,))
         return cur.rowcount == 1
 
-    # ---------- Karten ----------
+    # ---------- Cards ----------
 
     def list_cards(self, employee_id: int | None = None) -> list[sqlite3.Row]:
         sql = """SELECT c.id, c.employee_id, c.label, c.active, c.created_at,
@@ -146,10 +146,10 @@ class Database:
                 self.conn.execute("DELETE FROM sessions WHERE terminal_id = ?", (terminal_id,))
         return cur.rowcount == 1
 
-    # ---------- Sitzungen ----------
+    # ---------- Sessions ----------
 
     def presence(self) -> list[dict]:
-        """Alle aktiven Mitarbeiter mit Anmeldestatus, sortiert nach Name."""
+        """All active employees with their login status, sorted by name."""
         rows = self.conn.execute(
             """SELECT e.id, e.first_name, e.last_name, s.terminal_id, t.name AS place
                FROM employees e
@@ -177,7 +177,7 @@ class Database:
 
     def logout(self, employee_id: int, terminal_id: str | None = None,
                reason: str = "menu", now: datetime | None = None) -> bool:
-        """Meldet eine Person ab. Mit terminal_id nur, wenn sie dort angemeldet ist."""
+        """Log a person out. With terminal_id only if they are logged in there."""
         ts = _iso(now or _now())
         sql = "DELETE FROM sessions WHERE employee_id = ?"
         args: tuple = (employee_id,)
@@ -204,7 +204,7 @@ class Database:
             self.conn.execute("DELETE FROM sessions")
         return len(rows)
 
-    # ---------- Anlernen ----------
+    # ---------- Enrollment ----------
 
     def start_enrollment(
         self,
@@ -246,13 +246,13 @@ class Database:
             (ts, terminal_id, uid_hash, card_id, employee_id, res.result, res.reason or res.session),
         )
 
-    # ---------- Kernlogik ----------
+    # ---------- Core logic ----------
 
     def handle_card(self, terminal_id: str, uid: str, now: datetime | None = None) -> CardResult:
         now = now or _now()
         ts = _iso(now)
 
-        with self.conn:  # eine Transaktion: Entscheidung und Log gemeinsam
+        with self.conn:  # one transaction: decision and log entry together
             terminal = self.conn.execute(
                 "SELECT active FROM terminals WHERE id = ?", (terminal_id,)
             ).fetchone()
@@ -321,8 +321,8 @@ class Database:
         elif not row["employee_active"]:
             res = CardResult("denied", reason="employee_inactive")
         else:
-            # Karte am selben Terminal erneut auflegen = abmelden. An einem
-            # anderen Terminal auflegen = dort anmelden (und hier abmelden).
+            # Same card at the same terminal again = log out. At another
+            # terminal = log in there (and out here).
             current = self.conn.execute(
                 "SELECT terminal_id FROM sessions WHERE employee_id = ?", (row["employee_id"],)
             ).fetchone()

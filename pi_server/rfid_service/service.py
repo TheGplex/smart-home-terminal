@@ -1,14 +1,13 @@
-"""MQTT-Dienst der Zentrale: Kartenprüfung, Sitzungen und Anwesenheit.
+"""MQTT service of the central server: card checks, sessions and presence.
 
-Start:  python -m rfid_service.service [--config PFAD]
+Start:  python -m rfid_service.service [--config PATH]
 
-Protokoll siehe docs/protocol.md. Die Terminal-ID kommt aus dem Topic. Dass
-ein Terminal nur unter seiner eigenen ID senden kann, stellt die
-Mosquitto-ACL sicher.
+See docs/protocol.md for the protocol. The terminal ID is taken from the
+topic; the Mosquitto ACL ensures a terminal can only publish under its own ID.
 
-Threads: paho empfängt im eigenen Netzwerk-Thread und legt Nachrichten nur in
-eine Warteschlange. Datenbank, Antworten und die abendliche Abmeldung laufen
-alle im Haupt-Thread, so wird die SQLite-Verbindung nie parallel benutzt.
+Threads: paho receives in its own network thread and only puts messages into
+a queue. Database access, replies and the evening logout all run in the main
+thread, so the SQLite connection is never used concurrently.
 """
 
 from __future__ import annotations
@@ -39,7 +38,7 @@ def response_topic(terminal_id: str, kind: str) -> str:
 
 
 def parse_topic(topic: str) -> tuple[str, str] | None:
-    """'sht/terminal/<id>/<art>/request' -> (id, art), sonst None."""
+    """'sht/terminal/<id>/<kind>/request' -> (id, kind), otherwise None."""
     parts = topic.split("/")
     if (len(parts) == 5 and parts[0] == "sht" and parts[1] == "terminal"
             and parts[2] and parts[3] in KINDS and parts[4] == "request"):
@@ -48,7 +47,7 @@ def parse_topic(topic: str) -> tuple[str, str] | None:
 
 
 def _decode(payload: bytes) -> tuple[dict | None, int | None, str | None]:
-    """JSON-Anfrage prüfen. Liefert (nachricht, req, fehlergrund)."""
+    """Validate a JSON request. Returns (message, req, error_reason)."""
     if len(payload) > MAX_PAYLOAD:
         return None, None, "payload_too_large"
     try:
@@ -64,7 +63,7 @@ def _decode(payload: bytes) -> tuple[dict | None, int | None, str | None]:
 
 
 def process_request(db: Database, terminal_id: str, payload: bytes) -> dict:
-    """Kartenprüfung. Bewusst ohne MQTT, damit es sich direkt testen lässt."""
+    """Card check. Deliberately free of MQTT so it can be tested directly."""
     msg, req, err = _decode(payload)
     if err:
         return CardResult("error", reason=err).to_message(None)
@@ -75,7 +74,7 @@ def process_request(db: Database, terminal_id: str, payload: bytes) -> dict:
 
 
 def process_session_request(db: Database, terminal_id: str, payload: bytes) -> dict:
-    """Abmelden über das Menü. Nur Personen, die an diesem Terminal angemeldet sind."""
+    """Logout from the menu. Only for people logged in at this terminal."""
     msg, req, err = _decode(payload)
     if err:
         return {"req": None, "result": "error", "reason": err}
@@ -99,11 +98,11 @@ class RfidService:
         self.db = Database(cfg.db_path, cfg.pepper)
         self.inbox: queue.Queue[tuple[str, bytes]] = queue.Queue()
         self.stop_event = threading.Event()
-        self.presence_dirty = threading.Event()  # nach (Wieder-)Verbindung neu senden
+        self.presence_dirty = threading.Event()  # resend after (re)connecting
         self.last_presence: str | None = None
 
-        # Startet der Dienst nach der Abmeldezeit, nicht sofort alle abmelden,
-        # sondern erst am nächsten Abend.
+        # If the service starts after the logout time, don't log everyone out
+        # right away but on the next evening.
         now = datetime.now()
         at = cfg.auto_logout
         self.last_auto_logout: date | None = now.date() if at and now.time() >= at else None
@@ -115,24 +114,24 @@ class RfidService:
         self.client.on_disconnect = self._on_disconnect
         self.client.on_message = self._on_message
 
-    # ---------- paho-Thread: nur entgegennehmen ----------
+    # ---------- paho thread: only receive ----------
 
     def _on_connect(self, client, userdata, flags, reason_code, properties):
         if reason_code.is_failure:
-            log.error("MQTT-Verbindung abgelehnt: %s", reason_code)
+            log.error("MQTT connection refused: %s", reason_code)
             return
-        log.info("Mit Broker %s:%d verbunden", self.cfg.mqtt_host, self.cfg.mqtt_port)
+        log.info("Connected to broker %s:%d", self.cfg.mqtt_host, self.cfg.mqtt_port)
         client.subscribe(REQUEST_TOPIC, qos=1)
         self.presence_dirty.set()
 
     def _on_disconnect(self, client, userdata, flags, reason_code, properties):
         if reason_code != 0:
-            log.warning("Verbindung zum Broker verloren (%s), verbinde neu ...", reason_code)
+            log.warning("Lost connection to broker (%s), reconnecting ...", reason_code)
 
     def _on_message(self, client, userdata, message):
         self.inbox.put((message.topic, message.payload))
 
-    # ---------- Haupt-Thread ----------
+    # ---------- main thread ----------
 
     def _handle(self, topic: str, payload: bytes) -> None:
         parsed = parse_topic(topic)
@@ -145,10 +144,10 @@ class RfidService:
             else:
                 answer = process_session_request(self.db, terminal_id, payload)
         except Exception:
-            log.exception("Fehler bei Anfrage von %s", terminal_id)
+            log.exception("Error handling request from %s", terminal_id)
             answer = {"req": None, "result": "error", "reason": "internal_error"}
 
-        # Die UID wird nie geloggt.
+        # The UID is never logged.
         detail = answer.get("name") or answer.get("reason", "")
         if answer.get("session"):
             detail += f" ({answer['session']})"
@@ -159,7 +158,7 @@ class RfidService:
     def _publish_presence(self, force: bool = False) -> None:
         payload = json.dumps({"people": self.db.presence()}, separators=(",", ":"))
         if force or payload != self.last_presence:
-            # retained: Ein Terminal bekommt die Liste sofort beim Abonnieren.
+            # retained: a terminal gets the list as soon as it subscribes.
             self.client.publish(PRESENCE_TOPIC, payload, qos=1, retain=True)
             self.last_presence = payload
 
@@ -168,19 +167,19 @@ class RfidService:
         if auto_logout_due(now, self.cfg.auto_logout, self.last_auto_logout):
             self.last_auto_logout = now.date()
             n = self.db.logout_all(reason="auto_logout")
-            log.info("Abendliche Abmeldung: %d Person(en) abgemeldet", n)
+            log.info("Evening logout: %d person(s) logged out", n)
             self._publish_presence()
 
     def run(self) -> None:
         def stop(signum, frame):
-            log.info("Beende ...")
+            log.info("Shutting down ...")
             self.stop_event.set()
 
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGINT, stop)
 
-        # connect_async: Läuft der Broker beim Start noch nicht, verbindet paho
-        # im Hintergrund weiter, statt mit einer Exception abzubrechen.
+        # connect_async: if the broker is not up yet, paho keeps connecting in
+        # the background instead of failing with an exception.
         self.client.connect_async(self.cfg.mqtt_host, self.cfg.mqtt_port, keepalive=30)
         self.client.loop_start()
         try:
@@ -190,8 +189,8 @@ class RfidService:
                     self._handle(topic, payload)
                 except queue.Empty:
                     pass
-                # Auch Änderungen über sht-admin (anderer Prozess) erreichen so
-                # spätestens nach 1 s die Terminals. Gesendet wird nur bei Änderung.
+                # This also delivers changes made with sht-admin (another
+                # process) within 1 s. Only sent when something changed.
                 force = self.presence_dirty.is_set()
                 self.presence_dirty.clear()
                 self._publish_presence(force=force)
@@ -203,8 +202,8 @@ class RfidService:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="RFID-Dienst des Smart-Home-Terminals")
-    parser.add_argument("--config", help="Pfad zur TOML-Konfiguration")
+    parser = argparse.ArgumentParser(description="RFID service of the Smart Home Terminal")
+    parser.add_argument("--config", help="path to the TOML configuration")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")

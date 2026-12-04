@@ -1,2 +1,2 @@
-# Einheitliche Zeilenenden im Repository, unabhängig vom Betriebssystem
+# Consistent line endings in the repository, regardless of the OS
 * text=auto eol=lf

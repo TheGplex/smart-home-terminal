@@ -1,14 +1,14 @@
-// terminal_ui: Bedienoberfläche des Smart-Home-Terminals.
+// terminal_ui: user interface of the Smart Home Terminal.
 //
-// Läuft im Wokwi-Simulator und auf dem echten LOLIN32 mit ILI9341. Solange
-// RFID und MQTT noch nicht eingebunden sind, spielt diese Datei die Zentrale
-// mit Demo-Personen nach. Befehle in der seriellen Konsole:
-//   ok <Name>      Karte: <Name> meldet sich hier an
-//   bye <Name>     Karte: <Name> meldet sich ab
-//   online <Name>  <Name> meldet sich an einem anderen Terminal an
-//   weg <Name>     <Name> ist offline
-//   nein           Karte abgelehnt
-//   offline        keine Verbindung zur Zentrale
+// Runs in the Wokwi simulator and on the real LOLIN32 with an ILI9341. Until
+// RFID and MQTT are integrated, this file simulates the central server with
+// demo people. Commands on the serial console:
+//   ok <name>      card: <name> logs in here
+//   bye <name>     card: <name> logs out
+//   online <name>  <name> logs in at another terminal
+//   away <name>    <name> goes offline
+//   deny           card denied
+//   offline        no connection to the server
 
 #include <Arduino.h>
 
@@ -17,7 +17,7 @@
 
 namespace {
 
-// ---------- Demo-Zentrale ----------
+// ---------- demo server ----------
 
 struct DemoPerson {
   int id;
@@ -29,9 +29,9 @@ struct DemoPerson {
 
 DemoPerson demo[] = {
     {1, "Gabriel B.", true, true, "terminal1"},
-    {2, "Reinhard D.", true, false, "Werkstatt"},
+    {2, "Reinhard D.", true, false, "Workshop"},
     {3, "Mia K.", false, false, ""},
-    {4, "Jonas W.", true, false, "Buero"},
+    {4, "Jonas W.", true, false, "Office"},
 };
 constexpr size_t DEMO_COUNT = sizeof(demo) / sizeof(demo[0]);
 
@@ -57,14 +57,14 @@ DemoPerson* findById(int id) {
   return nullptr;
 }
 
-// ---------- Konsole ----------
+// ---------- console ----------
 
-// Zeilenpuffer. Das Wokwi-Terminal schickt jedes Zeichen einzeln und zeigt
-// Getipptes nicht an, deshalb Echo und Zeilenende selbst.
+// Line buffer. The Wokwi terminal sends every character separately and does
+// not show what is typed, so echo and line endings are handled here.
 String inputLine;
 
 void printHelp() {
-  Serial.println("Befehle: ok <Name> | bye <Name> | online <Name> | weg <Name> | nein | offline");
+  Serial.println("Commands: ok <name> | bye <name> | online <name> | away <name> | deny | offline");
 }
 
 void handleCommand(String line) {
@@ -75,7 +75,7 @@ void handleCommand(String line) {
   String arg = sp < 0 ? "" : line.substring(sp + 1);
   arg.trim();
 
-  if (cmd == "nein") {
+  if (cmd == "deny") {
     ui::showResult(ui::Result::Denied);
     return;
   }
@@ -101,8 +101,8 @@ void handleCommand(String line) {
   } else if (cmd == "online") {
     p->online = true;
     p->here = false;
-    p->place = "Werkstatt";
-  } else if (cmd == "weg") {
+    p->place = "Workshop";
+  } else if (cmd == "away") {
     p->online = false;
     p->here = false;
   } else {
@@ -121,7 +121,7 @@ void readConsole() {
         handleCommand(inputLine);
         inputLine = "";
       }
-    } else if (c == '\b' || c == 127) {  // Rücktaste
+    } else if (c == '\b' || c == 127) {  // backspace
       if (!inputLine.isEmpty()) {
         inputLine.remove(inputLine.length() - 1);
         Serial.print("\b \b");
@@ -133,32 +133,32 @@ void readConsole() {
   }
 }
 
-// ---------- Bedienaktionen aus der UI ----------
+// ---------- user actions from the UI ----------
 
 void onCall(int id) {
   DemoPerson* p = findById(id);
-  Serial.print("Anruf an ");
+  Serial.print("Calling ");
   Serial.print(p ? p->name : "?");
-  Serial.println(" (Demo, SIP folgt)");
+  Serial.println(" (demo, SIP to follow)");
 }
 
 void onHangup() {
-  Serial.println("Aufgelegt");
+  Serial.println("Hung up");
 }
 
 void onVoice(int id, ui::VoiceAction action) {
   DemoPerson* p = findById(id);
-  const char* what = action == ui::VoiceAction::Start  ? "Aufnahme gestartet"
-                     : action == ui::VoiceAction::Send ? "gesendet"
-                                                       : "abgebrochen";
-  Serial.print("Sprachnachricht an ");
+  const char* what = action == ui::VoiceAction::Start  ? "recording started"
+                     : action == ui::VoiceAction::Send ? "sent"
+                                                       : "cancelled";
+  Serial.print("Voice message to ");
   Serial.print(p ? p->name : "?");
   Serial.print(": ");
   Serial.println(what);
 }
 
 void onLogout(int id) {
-  // Später: Anfrage an den Pi, erst nach dessen Bestätigung abmelden.
+  // Later: request to the Pi, log out only after its confirmation.
   DemoPerson* p = findById(id);
   if (p == nullptr) return;
   p->online = false;
@@ -168,8 +168,8 @@ void onLogout(int id) {
 }
 
 void onBrightness(uint8_t percent) {
-  // Am echten Board später PWM auf den Beleuchtungs-Pin des Displays.
-  Serial.print("Helligkeit ");
+  // On the real board: PWM on the display's backlight pin later.
+  Serial.print("Brightness ");
   Serial.print(percent);
   Serial.println(" %");
 }
@@ -184,8 +184,8 @@ void setup() {
   ui::setStatus("terminal1  |  Demo");
   ui::setInfo(ui::Info::Terminal, "terminal1");
   ui::setInfo(ui::Info::Wlan, "Demo (Simulator)");
-  ui::setInfo(ui::Info::Mqtt, "nicht verbunden");
-  ui::setInfo(ui::Info::Reader, "nicht verbunden");
+  ui::setInfo(ui::Info::Mqtt, "not connected");
+  ui::setInfo(ui::Info::Reader, "not connected");
   ui::onCall(onCall);
   ui::onHangup(onHangup);
   ui::onVoice(onVoice);
@@ -193,7 +193,7 @@ void setup() {
   ui::onBrightness(onBrightness);
   publishPeople();
 
-  Serial.println("terminal_ui bereit (Demo-Personen).");
+  Serial.println("terminal_ui ready (demo people).");
   printHelp();
 }
 
