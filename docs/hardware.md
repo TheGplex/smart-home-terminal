@@ -15,12 +15,11 @@ firmware (`platformio.ini` build flags) and the schematic follow this file.
 | RFID | RC522 module (13.56 MHz) | 3.3 V only |
 | Input | rotary encoder with push switch + 2 push buttons (Back, Call) | |
 | Climate sensor | Sensirion SCD41 (CO₂, temperature, humidity) | I²C, 3.3 V, address 0x62 |
-| Microphone | TDK MMICT5848-00-012 | I²S, 1.8 V |
-| Mic supply | MIC5305-1.8YD5-TR LDO | 3.3 V → 1.8 V |
-| Mic level shifter | Nexperia NXU0204PWJ | 3.3 V ↔ 1.8 V for the mic I²S lines |
+| Microphone | TDK InvenSense ICS-43434 | I²S, 1.65–3.63 V, runs directly on 3V3. Obsolete: buy 5–10 from remaining stock (DigiKey) |
 | Amplifier | MAX98357AETE+T | I²S class D, 5 V supply |
 | Speaker | PUI AS05208PS | 8 Ω, 4.5 W rated, 51.5 × 51.5 × 30.3 mm |
-| Flash/USB | USB-C receptacle (USB 2.0) + USBLC6-2SC6 ESD | native USB on GPIO19/20 |
+| Power/Flash/USB | USB-C receptacle (USB 2.0) + USBLC6-2SC6 ESD | 5 V supply and native USB on GPIO19/20 |
+| 3V3 regulator | Traco TSRN 1-0525SM, trimmed to 3.3 V | input 3–5.5 V, 1 A, SMD |
 | Backlight switch | AO3401A P-MOSFET (proposed) | high side, 3V3 → display LED pin |
 
 Camera: dropped (not enough free pins; would need a separate module).
@@ -29,22 +28,30 @@ Camera: dropped (not enough free pins; would need a separate module).
 
 | Rail | Source | Consumers |
 |---|---|---|
-| +24 V | external 24 V power supply (≥ 0.5 A), DC jack J1 | DC/DC inputs, via fuse and reverse-polarity diode |
-| +5 V | Traco TSR 1-2450SM (input 6.5–36 V, 1 A) | MAX98357 |
-| +3V3 | Traco TSR 1-2433SM (input 4.75–36 V, 1 A) | ESP32-S3, display, RC522, SCD41, level shifter (A side) |
-| +1V8 | MIC5305 from +3V3 | microphone, level shifter (B side) |
+| +5V | USB-C VBUS (5 V / 3 A power supply), via PTC fuse | MAX98357, Traco input |
+| +3V3 | Traco TSRN 1-0525SM (input 3–5.5 V, 1 A), trimmed from 2.5 V to 3.3 V | ESP32-S3, display, RC522, SCD41, microphone |
 
-The schematic uses the SMD variants (TSR 1-xxxxSM); the parts list still says
-TSR 1-xxxx (THT). Pick one before ordering.
+The TSRN 1-0525SM is used instead of the TSRN 1-2433SM because the 3.3 V model
+needs at least 4.6 V at its input, which USB (4.75 V minimum, minus fuse and
+cable) does not guarantee under load.
 
-Input protection (proposed): 1.25 A slow-blow fuse (Traco recommendation),
-Schottky diode in series against reverse polarity, 47 µF/50 V electrolytic plus
-10 µF/50 V X7R at the input. The electrolytic damps the voltage spike when the
-supply is plugged in; the TSR is rated for 36 V maximum.
+- **Trim:** 51.1 kΩ from Trim (pin 6) to GND. Traco formula
+  RU = 40.75 / (Vo − 2.5) kΩ gives Vo = 3.30 V. Trim open = 2.5 V.
+- **Pins (SMD10):** 1 Vin, 5 Vout, 6 Trim, 7 + 9 GND, 10 Remote on/off
+  (open = on, < 0.8 V = off). Pin 10 stays open.
+- **Capacitors:** none required by Traco (internal filters, max. 470 µF load).
+  10 µF/16 V at the input against the 100 mA reflected ripple, 10 µF at the
+  output, 22 µF + 100 nF at the module.
+- **Limits:** full load up to 55 °C, −1.7 %/K above. Output ripple 50 mVp-p max.
+  Short-circuit proof, no minimum load. **Reflow peak max. 245 °C.**
+- **Input protection:** PTC Bourns MF-MSMF200-2 in VBUS, TVS SMF5.0A after it,
+  10 µF/16 V at the connector. 5.1 kΩ from CC1 and CC2 to GND so USB-C power
+  supplies switch on VBUS.
 
-3V3 budget (worst case peaks): ESP32-S3 ~500 mA, SCD41 205 mA, RC522 < 100 mA,
-backlight ~60–80 mA (to be measured). This fits the 1 A converter but leaves
-little margin.
+Budget (worst case peaks): 3V3 ~0.9 A (ESP32-S3 ~500 mA, SCD41 205 mA,
+RC522 < 100 mA, backlight ~60–80 mA, to be measured), average 0.3–0.45 A.
+5 V ~1.5 A peak including the amplifier, so the power supply needs 5 V / 3 A.
+A laptop USB port (0.5–0.9 A) can cause brownouts at full volume with WLAN.
 
 ## Pin assignment ESP32-S3 (final terminal and S3 DevKit)
 
@@ -69,9 +76,9 @@ GPIO43/44 (UART0, flash header).
 | Amp LRCLK | 5 | I2S0 |
 | Amp DIN | 6 | I2S0 |
 | Amp SD_MODE | 7 | via 634 kΩ: high = on, mono (L+R)/2; low = shutdown |
-| Mic CLK | 41 | I2S1, via NXU0204 |
-| Mic WS | 42 | I2S1, via NXU0204 |
-| Mic DATA | 47 | I2S1, via NXU0204 |
+| Mic SCK | 41 | I2S1 |
+| Mic WS | 42 | I2S1 |
+| Mic SD | 47 | I2S1, 100 kΩ pull-down |
 | Encoder A (CLK) | 17 | internal pull-up |
 | Encoder B (DT) | 18 | internal pull-up |
 | Encoder switch | 21 | active low, internal pull-up |
@@ -90,8 +97,8 @@ Buttons and the encoder switch go to GND; the firmware debounces in software.
   (Espressif schematic checklist). GPIO47/48 run at 3.3 V on the N16R8 (1.8 V
   only on the R16V modules).
 - **USB-C:** D− GPIO19, D+ GPIO20, 22 Ω series resistors near the module,
-  5.1 kΩ from CC1 and CC2 to GND, USBLC6-2SC6 at the connector. VBUS is not
-  connected to +5V (open decision); flashing needs the 24 V supply.
+  5.1 kΩ from CC1 and CC2 to GND, USBLC6-2SC6 at the connector. VBUS is the
+  +5V supply (see Power).
 - **SPI MISO:** many RC522 clones keep driving MISO while SS is high. TFT_eSPI
   never reads from the display, so only the RC522 is connected to MISO.
 - **MAX98357A:** 10 µF + 100 nF at VDD. SD_MODE through 634 kΩ (datasheet
@@ -99,20 +106,20 @@ Buttons and the encoder switch go to GND; the firmware debounces in software.
   which selects (L+R)/2. GAIN_SLOT open = 9 dB: full scale is then about
   3.6 V RMS, the limit at 5 V. Footprints for 100 kΩ to GND (15 dB) or to VDD
   (3 dB) stay unpopulated. LRCLK 8/16/32/44.1/48/88.2/96 kHz, BCLK 32/48/64 × LRCLK.
-- **Microphone T5848:** absolute maximum 1.98 V on VDD and all pins, so the
-  LDO and level shifter are required. LR to GND (left channel), THSEL and WAKE
-  unconnected, 100 kΩ pull-down on SD, 100 nF at VDD, 0.5–1 mm sound hole in
-  the PCB. Clock: 2.0–3.7 MHz with 64 clocks per frame (high quality, e.g.
-  48 kHz) or 600–800 kHz with 48 clocks per frame (low power, e.g. 16 kHz).
-  No clocks while VDD is off.
-- **MIC5305-1.8:** EN tied to VIN, 1 µF in, 2.2 µF out, 100 nF on BYP.
-- **NXU0204PW:** two channels A→B, two channels B→A. VCCA = 3V3, VCCB = 1V8,
-  OE to 3V3. GPIO41 → A1 → YB1 → SCK, GPIO42 → A2 → YB2 → WS,
-  SD → B3 → YA3 → GPIO47, B4 to GND. Outputs are Hi-Z while either supply is off.
+- **Microphone ICS-43434** (DS-000069 v1.2): VDD 1.65–3.63 V, inputs up to
+  VDD + 0.3 V, so it connects directly to 3V3 and the GPIOs. Pins: 1 WS,
+  2 LR (to GND = left channel, internal 100 kΩ pull-down), 3 GND, 4 SCK,
+  5 VDD (100 nF X7R right at the pin), 6 SD (100 kΩ pull-down). Bottom port:
+  sound hole in the PCB. Exactly 64 SCK per frame; 16 kHz = low-power mode
+  (6.25–18.75 kHz, SCK 1.024 MHz, −26 dBFS, 230 µA). Data is 24 bit, MSB-first
+  in a 32-bit slot. Standby: stop SCK and WS and hold them low. When washing
+  the board keep water out of the port, no ultrasonic cleaning. The part is
+  obsolete; the TDK T5848 is the successor but needs 1.8 V and a level shifter.
 - **Encoder (proposed):** Bourns filter on A and B: 10 kΩ pull-up, 10 kΩ in
   series, 10 nF to GND. Footprints for 10 kΩ + 100 nF on the switch and buttons.
 - **SCD41:** 10 kΩ I²C pull-up footprints, unpopulated if the module has its
-  own. Keep it away from the converters, the ESP32 and the amplifier.
+  own. Keep it away from the converter, the ESP32 and the amplifier, ideally
+  at a vent; set a temperature offset in the firmware.
 
 ## Pin assignment LOLIN32 (prototype, classic ESP32)
 
@@ -132,10 +139,11 @@ No buttons, audio or sensor on the prototype. The Wokwi simulation
 
 - Schematic: replace the ESP32-WROOM-32 symbol with the ESP32-S3-WROOM-1-N16R8.
 - Schematic: connect RC522, display connector, encoder, buttons, microphone
-  (LDO + level shifter) and the MAX98357 inputs to the pins above.
-- Schematic: USB-C on GPIO19/20 for flashing (J2 stays as a backup, USB-C gets J3).
+  and the MAX98357 inputs to the pins above.
+- Schematic: replace DC jack and both TSR converters with USB-C (J1) and the
+  TSRN 1-0525SM; J2 stays as a UART backup.
 - Measure the backlight current on the test displays (~2026-12-22): with an
   on-board transistor GPIO14 could drive the LED pin directly.
-- Decide: VBUS, THT or SMD converters, display VCC 3.3 V or 5 V.
+- Decide: display VCC 3.3 V or 5 V (module jumper J1).
 - Firmware: the terminal_ui (HSPI) and NFC_DB (FSPI) use different SPI hosts on
   the same pins; a combined firmware has to use one.
