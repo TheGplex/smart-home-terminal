@@ -86,7 +86,8 @@ GPIO43/44 (UART0, flash header).
 | Button Call | 40 | active low, internal pull-up |
 | USB D− / D+ | 19 / 20 | native USB: flashing and serial console |
 | UART0 TX / RX | 43 / 44 | flash header J2 |
-| free | 38, 48 | |
+| Status LED | 38 | green 3 mm THT LED via 220 Ω to GND, high = on, visible through the enclosure |
+| free | 48 | |
 
 Buttons and the encoder switch go to GND; the firmware debounces in software.
 
@@ -117,6 +118,12 @@ Buttons and the encoder switch go to GND; the firmware debounces in software.
   obsolete; the TDK T5848 is the successor but needs 1.8 V and a level shifter.
 - **Encoder (proposed):** Bourns filter on A and B: 10 kΩ pull-up, 10 kΩ in
   series, 10 nF to GND. Footprints for 10 kΩ + 100 nF on the switch and buttons.
+- **Status LED:** Kingbright WP710A10SGC (3 mm, green) on GPIO38 through
+  220 Ω (~5 mA). Through-hole so its height can match a hole or light pipe in
+  the enclosure; hand-soldered after reflow.
+- **3V3 bulk:** 100 µF/6.3 V X5R (1210) near the module in addition to
+  22 µF + 100 nF, for simultaneous WLAN, SCD41 and RC522 peaks.
+- **UART header J2:** 2 × 3, 2.54 mm (TX43, RX44, EN, IO0, 3V3, GND).
 - **SCD41:** 10 kΩ I²C pull-up footprints, unpopulated if the module has its
   own. Keep it away from the converter, the ESP32 and the amplifier, ideally
   at a vent; set a temperature offset in the firmware.
