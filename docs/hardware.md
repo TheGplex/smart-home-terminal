@@ -17,7 +17,7 @@ firmware (`platformio.ini` build flags) and the schematic follow this file.
 | Climate sensor | Sensirion SCD41 (CO₂, temperature, humidity) | I²C, 3.3 V, address 0x62 |
 | Microphone | TDK InvenSense ICS-43434 | I²S, 1.65–3.63 V, runs directly on 3V3. Obsolete: buy 5–10 from remaining stock (DigiKey) |
 | Amplifier | MAX98357AETE+T | I²S class D, 5 V supply |
-| Speaker | PUI AS05208PS | 8 Ω, 4.5 W rated, 51.5 × 51.5 × 30.3 mm |
+| Speaker | PUI ASE02808MR-LW150-R | 8 Ω, 2 W, enclosed, 31 × 28 × 14.8 mm, 150 mm leads to JST PH |
 | Power/Flash/USB | USB-C receptacle (USB 2.0) + USBLC6-2SC6 ESD | 5 V supply and native USB on GPIO19/20 |
 | 3V3 regulator | Traco TSRN 1-0525SM, trimmed to 3.3 V | input 3–5.5 V, 1 A, SMD |
 | Backlight switch | AO3401A P-MOSFET (proposed) | high side, 3V3 → display LED pin |
@@ -98,7 +98,8 @@ Buttons and the encoder switch go to GND; the firmware debounces in software.
   (Espressif schematic checklist). GPIO47/48 run at 3.3 V on the N16R8 (1.8 V
   only on the R16V modules).
 - **USB-C:** D− GPIO19, D+ GPIO20, 22 Ω series resistors near the module,
-  5.1 kΩ from CC1 and CC2 to GND, USBLC6-2SC6 at the connector. VBUS is the
+  5.1 kΩ from CC1 and CC2 to GND, USBLC6-2SC6 at the connector. Shield and
+  mounting tabs to GND. VBUS is the
   +5V supply (see Power).
 - **SPI MISO:** many RC522 clones keep driving MISO while SS is high. TFT_eSPI
   never reads from the display, so only the RC522 is connected to MISO.
@@ -117,7 +118,7 @@ Buttons and the encoder switch go to GND; the firmware debounces in software.
   the board keep water out of the port, no ultrasonic cleaning. The part is
   obsolete; the TDK T5848 is the successor but needs 1.8 V and a level shifter.
 - **Encoder (proposed):** Bourns filter on A and B: 10 kΩ pull-up, 10 kΩ in
-  series, 10 nF to GND. Footprints for 10 kΩ + 100 nF on the switch and buttons.
+  series, 10 nF to GND. Encoder mounting tabs to GND (ESD from the metal shaft). Footprints for 10 kΩ + 100 nF on the switch and buttons.
 - **Status LED:** Kingbright WP710A10SGC (3 mm, green) on GPIO38 through
   220 Ω (~5 mA). Through-hole so its height can match a hole or light pipe in
   the enclosure; hand-soldered after reflow.
