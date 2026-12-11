@@ -11,7 +11,7 @@ firmware (`platformio.ini` build flags) and the schematic follow this file.
 | Function | Part | Notes |
 |---|---|---|
 | MCU | ESP32-S3-WROOM-1-N16R8 | 16 MB flash, 8 MB octal PSRAM |
-| Display | 2.8" SPI TFT, ILI9341, 240x320, no touch | AliExpress test units, arriving ~2026-12-22 |
+| Display | 2.8" SPI TFT, ILI9341, 240x320, no touch | AliExpress test units, arriving 2026-12-16 to 22 |
 | RFID | RC522 module (13.56 MHz) | 3.3 V only |
 | Input | rotary encoder with push switch + 2 push buttons (Back, Call) | |
 | Climate sensor | Sensirion SCD41 (CO₂, temperature, humidity) | I²C, 3.3 V, address 0x62 |
@@ -153,5 +153,6 @@ No buttons, audio or sensor on the prototype. The Wokwi simulation
 - Measure the backlight current on the test displays (~2026-12-22): with an
   on-board transistor GPIO14 could drive the LED pin directly.
 - Decide: display VCC 3.3 V or 5 V (module jumper J1).
-- Firmware: the terminal_ui (HSPI) and NFC_DB (FSPI) use different SPI hosts on
-  the same pins; a combined firmware has to use one.
+- Firmware: `terminal` uses one SPI host for display and RC522 (the default
+  port, not HSPI). On the S3 this has to be verified on real hardware: older
+  TFT_eSPI/Arduino-core combinations crashed with the default port on the S3.

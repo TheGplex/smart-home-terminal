@@ -10,8 +10,9 @@ voice connections and manages users and sensor data over MQTT.
 
 | Folder    | Contents                                                      |
 |-----------|---------------------------------------------------------------|
-| `NFC_DB/` | RFID access control on the terminal (RC522), checks cards against the Pi via MQTT |
-| `terminal_ui/` | User interface (LVGL, ILI9341, rotary encoder), runs in the Wokwi simulator |
+| `terminal/` | Terminal firmware: card reader, display and connection to the Pi in one modular firmware |
+| `NFC_DB/` | Earlier: RFID access control with console only (reference until `terminal` runs on hardware) |
+| `terminal_ui/` | Earlier: user interface with demo data (reference until `terminal` runs on hardware) |
 | `pi_server/` | Central server on the Raspberry Pi: MQTT broker, employee database, RFID service |
 
 Further components (audio/SIP) will follow in their own folders.
