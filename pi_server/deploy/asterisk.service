@@ -1,0 +1,24 @@
+[Unit]
+Description=Asterisk PBX (Smart Home Terminal)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Runs entirely as the user asterisk; SIP (5060) and RTP (10000-10200)
+# need no root ports. /run/asterisk is recreated on every start.
+User=asterisk
+Group=asterisk
+RuntimeDirectory=asterisk
+RuntimeDirectoryMode=0750
+ExecStart=/usr/sbin/asterisk -f -C /etc/asterisk/asterisk.conf
+ExecReload=/usr/sbin/asterisk -rx "core reload"
+Restart=on-failure
+RestartSec=5
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

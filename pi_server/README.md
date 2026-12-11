@@ -146,3 +146,41 @@ pytest
   is reachable only locally on the Pi.
 - The terminals check that the certificate was issued by the private CA for
   their `MQTT_HOST`. The CA key on the Pi is readable by root only.
+
+## Telephony (Asterisk)
+
+Debian 13 has no Asterisk package, so a script builds the current long-term
+release (22.x) from the official source and installs the configuration from
+`asterisk/`. The first run takes 30 to 60 minutes; later runs only update
+the configuration.
+
+```bash
+sudo pi_server/deploy/install-asterisk.sh
+```
+
+Asterisk runs as its own user `asterisk` (`asterisk.service`). SIP uses UDP
+port 5060, audio (RTP) the ports 10000–10200, only inside the school network.
+
+Every terminal gets a SIP account with the same name as its MQTT user:
+
+```bash
+sudo sht-sip add terminal1     # prints the password once
+sudo sht-sip list              # accounts and registered devices
+sudo sht-sip reset terminal1   # new password
+```
+
+The passwords live only in `/etc/asterisk/pjsip_terminals.conf`.
+
+| Number | Effect |
+|---|---|
+| `600` | echo test: you hear yourself |
+| `terminal2` | calls the terminal with this name |
+
+### Testing with Linphone
+
+In Linphone: *Use a SIP account*, user name `terminal1`, the password from
+`sht-sip`, domain = IP of the Pi, transport UDP. A second device (e.g. a phone
+in the same WLAN) logs in as `terminal2`. Then call `600` (echo) or
+`terminal2`.
+
+Asterisk console: `sudo -u asterisk asterisk -r`, e.g. `pjsip show endpoints`.
