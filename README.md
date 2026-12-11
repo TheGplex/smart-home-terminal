@@ -19,6 +19,10 @@ Further components (audio/SIP) will follow in their own folders.
 
 Parts, power and pin assignments: [`docs/hardware.md`](docs/hardware.md).
 
+System overview (block diagram): [`docs/system-overview.png`](docs/system-overview.png)
+
+![System overview](docs/system-overview.png)
+
 ## Development
 
 The firmware projects are PlatformIO projects. Open the respective folder
