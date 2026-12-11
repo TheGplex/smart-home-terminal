@@ -22,6 +22,8 @@ DEPLOY="$(cd "$(dirname "$0")" && pwd)"
 CONF="$(dirname "$DEPLOY")/asterisk"
 
 step() { echo -e "\n==> $*"; }
+# set -e stops silently; name the failing command instead.
+trap 'echo "FAILED in line $LINENO: $BASH_COMMAND" >&2' ERR
 
 installed_version() {
     /usr/sbin/asterisk -V 2>/dev/null | awk '{print $2}' || true
@@ -37,8 +39,11 @@ if [[ "$(installed_version)" != "$ASTERISK_VERSION" ]]; then
     install -d -m 0755 "$SRC"
     cd "$SRC"
     TARBALL="asterisk-$ASTERISK_VERSION.tar.gz"
-    wget -q -N "$URL/$TARBALL" "$URL/$TARBALL.sha256"
-    expected="$(awk '{print $1; exit}' "$TARBALL.sha256")"
+    SUMS="asterisk-$ASTERISK_VERSION.sha256"   # checksum file has no .tar.gz
+    wget -nv -N "$URL/$TARBALL" "$URL/$SUMS"
+    # Line for the tarball; if the file has only a bare hash, take that.
+    expected="$(awk -v f="$TARBALL" 'index($0, f) {print $1; exit}' "$SUMS")"
+    [[ -n "$expected" ]] || expected="$(awk 'NF {print $1; exit}' "$SUMS")"
     actual="$(sha256sum "$TARBALL" | awk '{print $1}')"
     if [[ -z "$expected" || "$expected" != "$actual" ]]; then
         echo "Checksum mismatch for $TARBALL, aborting." >&2
